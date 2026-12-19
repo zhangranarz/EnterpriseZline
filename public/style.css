@@ -79,7 +79,7 @@ button, .buttons a { font: inherit; padding: 8px 14px; border-radius: 7px; borde
 #go, #repo-go { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .6; cursor: wait; }
 #status.error, #repo-status.error { color: var(--err); }
-/* eComm tab: the API with Find Endpoint, and what the search found. */
+/* Enterprise tab: the API with Find Endpoint, and what the search found. */
 .api-field { margin-bottom: 12px; }
 .api-field > label { margin-bottom: 4px; }
 .api-row { display: flex; gap: 8px; }
@@ -189,7 +189,7 @@ pre { margin: 0; overflow: auto; max-height: 75vh; background: var(--code-bg); f
 .subtab[aria-selected="true"] .subtab-count { background: var(--accent); color: var(--accent-text); }
 #repo-subs .repo-sub { margin-top: 0; border-top: none; border-radius: 0 0 10px 10px; }
 .bm-subtabs { margin: 0 0 12px; }
-/* eComm results: sub-tabs, and inside some of them a second, smaller row of sub-sub-tabs. */
+/* Enterprise results: sub-tabs, and inside some of them a second, smaller row of sub-sub-tabs. */
 .subsubtabs { margin-top: 10px; padding: 0 4px; }
 .subsubtab { padding: 5px 12px; font-size: 13px; }
 .ec-subsub > .card:first-child, .ec-slot > .pane:first-child { margin-top: 10px; }

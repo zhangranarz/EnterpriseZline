@@ -81,5 +81,5 @@
 
   const api = { sameRepo, nameOf, parseRepo, familyOf, nameFrom, locate, mergeFiles, markOverrides, routeKeys, endpointKeys };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else window.eComZFamily = api;
+  else window.EnterpriseZFamily = api;
 })();

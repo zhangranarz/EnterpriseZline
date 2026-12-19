@@ -1,6 +1,6 @@
 package com.endpoint;
 
-/** Header names shared by the endpoints (demo file for eComZline; no mappings in it). */
+/** Header names shared by the endpoints (demo file for EnterpriseZline; no mappings in it). */
 public final class EndpointHeaders {
 
     public static final String CHANNEL = "X-Channel";

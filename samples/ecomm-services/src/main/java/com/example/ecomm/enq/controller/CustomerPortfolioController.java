@@ -6,7 +6,7 @@ import com.example.ecomm.enq.validator.PortfolioRequestValidator;
 import org.springframework.stereotype.Component;
 
 /**
- * Business logic behind CustomerPortfolioEndpoint (demo file for eComZline; not real code).
+ * Business logic behind CustomerPortfolioEndpoint (demo file for EnterpriseZline; not real code).
  * Backend calls go through CustomerPortfolioCommand.
  */
 @Component

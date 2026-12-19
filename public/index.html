@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>eComZline</title>
+  <title>EnterpriseZline</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>eComZline</h1>
-    <div class="tabs" role="tablist" aria-label="eComZline">
-      <button id="tab-api" class="tab" role="tab" type="button" aria-controls="panel-api" aria-selected="true">eComm</button>
+    <h1>EnterpriseZline</h1>
+    <div class="tabs" role="tablist" aria-label="EnterpriseZline">
+      <button id="tab-api" class="tab" role="tab" type="button" aria-controls="panel-api" aria-selected="true">Enterprise</button>
       <button id="tab-repo" class="tab" role="tab" type="button" aria-controls="panel-repo" aria-selected="false" tabindex="-1">Repository</button>
       <button id="tab-settings" class="tab" role="tab" type="button" aria-controls="panel-settings" aria-selected="false" tabindex="-1">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -47,7 +47,7 @@
 
       <section id="result" hidden>
         <!-- Results in sub-tabs (Process, Route, Endpoint, APIController), some with sub-sub-tabs; the code panes go in their slots -->
-        <div id="ec-tabs" class="subtabs" role="tablist" aria-label="eComm results">
+        <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise results">
           <button type="button" class="subtab" role="tab" data-ec="process" aria-controls="ec-process" aria-selected="false" tabindex="-1">Process</button>
           <button type="button" class="subtab" role="tab" data-ec="route" aria-controls="ec-route" aria-selected="false" tabindex="-1">Route</button>
           <button type="button" class="subtab" role="tab" data-ec="endpoint" aria-controls="ec-endpoint" aria-selected="false" tabindex="-1">Endpoint</button>
@@ -334,12 +334,12 @@
         <label>
           <span>Project</span>
           <select class="p-project-select" hidden></select>
-          <input class="p-project" placeholder="ECOM" autocomplete="off">
+          <input class="p-project" placeholder="ENT" autocomplete="off">
         </label>
         <label>
           <span>Repository</span>
           <select class="p-repo-select" hidden></select>
-          <input class="p-repo" placeholder="ecomm-api" autocomplete="off">
+          <input class="p-repo" placeholder="enterprise-api" autocomplete="off">
         </label>
         <label>
           <span>Path</span>

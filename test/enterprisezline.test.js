@@ -125,7 +125,7 @@ test('each endpoint knows its whole section, from leading comments to the closin
   assert.deepStrictEqual([b.startLine, b.endLine], [3, 5]);  // no body: ends at the ";"
 });
 
-test('matches an eCommAPI with a context path and a path variable', () => {
+test('matches an EnterpriseAPI with a context path and a path variable', () => {
   const a = analyse(JAVA, 'https://api.bank.com/spl-banking/enq/customer/portfolio/12345?x=1');
   assert.strictEqual(a.matches[0].methodName, 'getPortfolio');
   assert.strictEqual(a.matches[0].match, 'suffix');
@@ -272,7 +272,7 @@ test('Python server goes direct when the company proxy demands a login (407)', {
     for (let i = 0; i < 100 && !out.includes('Proxy mode'); i++) await new Promise(r => setTimeout(r, 100));
     assert.match(out, /Proxy mode: auto/);
 
-    // Plain http: the proxy answers 407, then eComZline connects directly and gets the file.
+    // Plain http: the proxy answers 407, then EnterpriseZline connects directly and gets the file.
     const loc = resolveLocation('src/PortfolioEndpoint.java', { baseUrl, project: 'ECOM', repo: 'api', branch: 'main' });
     const file = await (await post({ url: loc.rawUrl, connection })).json();
     assert.strictEqual(file.status, 200);
@@ -1388,7 +1388,7 @@ test('demo: constants and mappings on an interface', async () => {
   ]);
   assert.strictEqual(read.length, 4);  // only the files that are referred to
 
-  // The eComm tab finds them in the pulled file with the index's rows, and not without.
+  // The Enterprise tab finds them in the pulled file with the index's rows, and not without.
   const names = (file, api, rows2) => traceFlows({ endpoint: project[j + file], apiPath: api, endpointRows: rows2.filter(r => r.file === j + file) }).rows.map(r => `${r.match} ${r.methods} ${r.endpoint.name}`);
   assert.deepStrictEqual(names('endpoint/CardEndpoint.java', '/spl/cards/77/block', raw), ['suffix POST blockCard']);
   assert.deepStrictEqual(names('rest/StatementResource.java', '/statements/1/email', raw), ['exact POST emailStatement']);

@@ -1,7 +1,7 @@
 package com.example.ecomm.enq.controller;
 
 /**
- * What the Endpoint can ask of the portfolio controller (demo file for eComZline; not real code).
+ * What the Endpoint can ask of the portfolio controller (demo file for EnterpriseZline; not real code).
  * CustomerPortfolioController implements it.
  */
 public interface CustomerPortfolioApi {

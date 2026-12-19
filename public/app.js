@@ -1,38 +1,28 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const Loc = window.eComZLocation;
-const Java = window.eComZJava;
-const XL = window.eComZExcel;
-const Diagram = window.eComZDiagram;
-const Camel = window.eComZCamel;
-const Mappings = window.eComZMappings;
-const Family = window.eComZFamily;
-const Template = window.eComZTemplate;
+const Loc = window.EnterpriseZLocation;
+const Java = window.EnterpriseZJava;
+const XL = window.EnterpriseZExcel;
+const Diagram = window.EnterpriseZDiagram;
+const Camel = window.EnterpriseZCamel;
+const Mappings = window.EnterpriseZMappings;
+const Family = window.EnterpriseZFamily;
+const Template = window.EnterpriseZTemplate;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-// The tool was called StoryZLine before: what that version saved in this browser moves to the new names, once.
-try {
-  for (const old of Object.keys(localStorage).filter(k => k.startsWith('storyzline.'))) {
-    const key = 'ecomzline.' + old.slice('storyzline.'.length);
-    const value = localStorage.getItem(old);
-    localStorage.removeItem(old);  // first, as there may be no room for both
-    try { if (localStorage.getItem(key) === null) localStorage.setItem(key, value); } catch { localStorage.setItem(old, value); }
-  }
-} catch { /* storage unavailable */ }
 
 // Remember the last inputs per browser, purely as a convenience.
 const store = {
-  get(k) { try { return localStorage.getItem('ecomzline.' + k) || ''; } catch { return ''; } },
-  set(k, v) { try { localStorage.setItem('ecomzline.' + k, v); return true; } catch { return false; /* unavailable, or full */ } },
-  remove(k) { try { localStorage.removeItem('ecomzline.' + k); } catch { /* storage unavailable */ } },
+  get(k) { try { return localStorage.getItem('enterprisezline.' + k) || ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem('enterprisezline.' + k, v); return true; } catch { return false; /* unavailable, or full */ } },
+  remove(k) { try { localStorage.removeItem('enterprisezline.' + k); } catch { /* storage unavailable */ } },
   json(k) { try { return JSON.parse(this.get(k) || 'null'); } catch { return null; } },
 };
 // Login fields remembered between visits. The password is deliberately not in this list.
 const CONN_FIELDS = { baseUrl: 'conn-url', user: 'conn-user' };
 for (const [k, id] of Object.entries(CONN_FIELDS)) $(id).value = store.get(k);
 
-// ---- Tabs: "eComm" (pull and match files) and "Settings" (Bitbucket login, Excel list) ----
+// ---- Tabs: "Enterprise" (pull and match files) and "Settings" (Bitbucket login, Excel list) ----
 
 const TABS = ['api', 'repo', 'settings'];
 
@@ -53,7 +43,7 @@ $('tab-api').parentElement.addEventListener('keydown', e => {
   const now = TABS.findIndex(t => $('tab-' + t).getAttribute('aria-selected') === 'true');
   showTab(TABS[(now + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length], true);
 });
-// Links such as "Open Settings" in the eComm tab.
+// Links such as "Open Settings" in the Enterprise tab.
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-tab]');
   if (link) showTab(link.dataset.tab);
@@ -79,7 +69,7 @@ function updateState() {
   else if (!c.baseUrl || !c.user || !c.password) { el.textContent = 'not logged in'; el.className = 'state'; }
   else { el.textContent = 'not checked yet'; el.className = 'state'; }
 
-  // One-line summary of the Settings at the top of the eComm tab.
+  // One-line summary of the Settings at the top of the Enterprise tab.
   const settingsLink = label => ` <button type="button" class="link" data-tab="settings">${label}</button>`;
   if (!c.baseUrl) {
     $('login-summary').innerHTML = '<span class="warn">No Bitbucket server set yet.</span>' + settingsLink('Open Settings');
@@ -448,7 +438,7 @@ if (!store.json('part.endpoint') && (store.json('endpointParts') || store.get('p
 }
 for (const k of ['endpointParts', 'project', 'repo', 'location', 'branch', 'pickChoice', 'part.api', 'part.controller', 'part.builder', 'part.validator']) store.remove(k);
 
-// The eComm API path picks the Endpoint method(s) to follow.
+// The Enterprise API path picks the Endpoint method(s) to follow.
 $('api').value = store.get('api');
 $('api').addEventListener('input', () => store.set('api', $('api').value.trim()));
 
@@ -558,7 +548,7 @@ $('conn-url-select').addEventListener('change', e => {
 });
 $('conn-url').addEventListener('input', refreshAll);
 
-$('pick-template').addEventListener('click', () => saveFile('ecomzline-list.csv', XL.TEMPLATE_CSV, 'text/csv'));
+$('pick-template').addEventListener('click', () => saveFile('enterprisezline-list.csv', XL.TEMPLATE_CSV, 'text/csv'));
 
 $('pick-clear').addEventListener('click', () => {
   store.remove('pickList');
@@ -911,7 +901,7 @@ function mapButton(prefix, map) {
 const listNote = {
   incomplete: (all, list, stopped) => (stopped != null ? `Stopped after ${stopped} of ${list.length} files: this list is not complete.`
     : all.length > list.length ? `Only the first ${list.length} of ${all.length} files were read; use fewer folder names, or scan a folder with Path.` : ''),
-  unsaved: saved => (saved ? '' : 'Too big to save in this browser: the eComm tab can use it until the page is reloaded.'),
+  unsaved: saved => (saved ? '' : 'Too big to save in this browser: the Enterprise tab can use it until the page is reloaded.'),
   failed: failed => (failed.length ? `Not read: ${failed.slice(0, 10).join('; ')}${failed.length > 10 ? `; and ${failed.length - 10} more` : ''}` : ''),
 };
 let epRows = [];
@@ -988,7 +978,7 @@ async function mapEndpoints() {
   const saved = saveEpIndex(scan, folder, own);
   note([
     baseMissing(scan, baseIndexes),
-    saved ? 'Saved as the Endpoint index: Find Endpoint in the eComm tab searches it.' : listNote.unsaved(false),
+    saved ? 'Saved as the Endpoint index: Find Endpoint in the Enterprise tab searches it.' : listNote.unsaved(false),
     listNote.incomplete(all, list, stopped),
     noMapping ? `${noMapping} file${noMapping === 1 ? ' has' : 's have'} no Spring or JAX-RS mapping.` : '',
     unknown ? `${unknown} path${unknown === 1 ? ' has' : 's have'} a \${…} part: a constant that is not in the scanned files, or a setting filled in when the application runs.` : '',
@@ -1004,14 +994,14 @@ function drawEndpointTable(scan) {
       <td><code>${esc(r.path) || '—'}</code>${r.via ? ` <span class="rf-tag" title="${r.via.includes('constant') ? 'The path uses constants, looked up in the repository. ' : ''}${r.via.includes('inherited') ? 'The mapping is on an interface or parent class.' : ''}">${esc(r.via)}</span>` : ''}</td>
       <td>${esc(r.cls)}.<b>${esc(r.method)}</b>()${levelTag(scan, r)}</td>
       <td><a href="${esc(r.browse)}${cloud ? '#lines-' : '#'}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}:${r.line}</a></td>
-      <td><button type="button" class="ep-trace" data-row="${i}" title="Fill in the eComm tab with this Endpoint and path">Trace</button></td>
+      <td><button type="button" class="ep-trace" data-row="${i}" title="Fill in the Enterprise tab with this Endpoint and path">Trace</button></td>
     </tr>`).join('');
   $('ep-table').hidden = !epRows.length;
   $('ep-copy').hidden = !epRows.length;
 }
 
 // ---- The Endpoint index: the Endpoints list, remembered in this browser per Bitbucket URL and
-// repository, so Find Endpoint (eComm tab) can look up an API without scanning again ----
+// repository, so Find Endpoint (Enterprise tab) can look up an API without scanning again ----
 
 const EP_INDEX = 'epIndex:';
 const epIndexKey = (baseUrl, project, repo) => `${EP_INDEX}${baseUrl.trim().replace(/\/+$/, '').toLowerCase()}|${project}/${repo}`;
@@ -1033,7 +1023,7 @@ function saveRmIndex(scan, folder, rows) {
   };
   return saveIndex(rmIndexKey(scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
-const rmIndexes = baseUrl => savedIndexes('ecomzline.' + rmIndexKey(baseUrl, '', '').slice(0, -1));
+const rmIndexes = baseUrl => savedIndexes('enterprisezline.' + rmIndexKey(baseUrl, '', '').slice(0, -1));
 
 // The Beans list, saved the same way: bean ids -> the XML file that defines them, for the Reference Files.
 const bmIndexKey = (baseUrl, project, repo) => 'bm' + epIndexKey(baseUrl, project, repo).slice(2);
@@ -1041,7 +1031,7 @@ function saveBmIndex(scan, rows) {
   const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(), rows: rows.filter(r => r.cls).map(({ id, cls, line, file, profile, chain }) => ({ id, cls, line, file, profile, chain })) };
   return saveIndex(bmIndexKey(scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
-const bmIndexes = baseUrl => savedIndexes('ecomzline.' + bmIndexKey(baseUrl, '', '').slice(0, -1));
+const bmIndexes = baseUrl => savedIndexes('enterprisezline.' + bmIndexKey(baseUrl, '', '').slice(0, -1));
 
 // The Processor and Util lists, saved the same way (Components index): the Route flow looks a bean name up
 // here when no pulled XML file defines it, and a class whose Java file is not where its XML says.
@@ -1056,7 +1046,7 @@ function saveComponentIndex(prefix, scan, rows) {
 
 // The Processor and Util lists of each repository as one: a class that is in both counts once, as
 // Processor. Each row has list: 'Processor' or 'Util'. all: both lists are there, of this version.
-const listIndexes = (prefix, baseUrl) => savedIndexes('ecomzline.' + componentIndexKey(prefix, baseUrl, '', '').slice(0, -1));
+const listIndexes = (prefix, baseUrl) => savedIndexes('enterprisezline.' + componentIndexKey(prefix, baseUrl, '', '').slice(0, -1));
 function allComponentIndexes(baseUrl) {
   const of = prefix => listIndexes(prefix, baseUrl);
   const utils = of('um');
@@ -1111,11 +1101,11 @@ function componentDef(name, routeFile, line) {
 
 // Every saved index for a Bitbucket URL.
 function epIndexes(baseUrl) {
-  return savedIndexes('ecomzline.' + epIndexKey(baseUrl, '', '').slice(0, -1));
+  return savedIndexes('enterprisezline.' + epIndexKey(baseUrl, '', '').slice(0, -1));
 }
 const pageIndexes = new Map();  // key -> the index, of the lists made since the page was loaded
 function saveIndex(key, data) {
-  pageIndexes.set('ecomzline.' + key, data);
+  pageIndexes.set('enterprisezline.' + key, data);
   if (store.set(key, JSON.stringify(data))) return true;
   store.remove(key);  // an older one would be wrong
   return false;
@@ -1198,7 +1188,7 @@ function clearFilled(withEndpoint) {
   store.remove('filled');
 }
 
-// The eComm tab's Endpoint box filled in with a file of a repository.
+// The Enterprise tab's Endpoint box filled in with a file of a repository.
 // top: the repository being traced, when the file is in its base.
 function fillEndpointBox(project, repo, file, top = null) {
   if (top && familyOf(top).length > 1) store.set('topRepo', JSON.stringify({ project: top.project, repo: top.repo }));
@@ -1217,7 +1207,7 @@ function fillEndpointBox(project, repo, file, top = null) {
   rememberFilled(box, box.files);
 }
 
-// Trace: the eComm tab's Endpoint box and API filled in from a row, ready to pull.
+// Trace: the Enterprise tab's Endpoint box and API filled in from a row, ready to pull.
 $('ep-table').addEventListener('click', e => {
   const b = e.target.closest('.ep-trace');
   if (!b || !repoScan) return;
@@ -1334,7 +1324,7 @@ async function mapRoutes() {
   const saved = saveRmIndex(scan, folder, ownRoutes);
   note([
     baseMissing(scan, baseIndexes),
-    saved && beansSaved ? 'Saved as the Routes index: Find Endpoint in the eComm tab fills the Route box from it.' : listNote.unsaved(false),
+    saved && beansSaved ? 'Saved as the Routes index: Find Endpoint in the Enterprise tab fills the Route box from it.' : listNote.unsaved(false),
     listNote.incomplete(all, list, stopped),
     noRoute ? `${noRoute} file${noRoute === 1 ? ' has' : 's have'} no <route>.` : '',
     tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
@@ -1827,7 +1817,7 @@ $('repo-filter').addEventListener('input', () => {
   repoFilterTimer = setTimeout(() => { if (repoScan) drawRepoTree(); }, 150);
 });
 
-// ---- Find Endpoint (eComm tab): the API looked up in the Endpoint indexes of this Bitbucket URL ----
+// ---- Find Endpoint (Enterprise tab): the API looked up in the Endpoint indexes of this Bitbucket URL ----
 
 let findMatches = [];
 
@@ -2511,7 +2501,7 @@ function render(results, apiPath, handlers = {}) {
   select(0);
 }
 
-// ---- eComm results in sub-tabs: Process (Diagram, Flow), Route (Flow, File, Processor, Template),
+// ---- Enterprise results in sub-tabs: Process (Diagram, Flow), Route (Flow, File, Processor, Template),
 // Endpoint, APIController (API, Controller, Command). The choices are remembered in this browser. ----
 
 const EC_SUBS = { process: ['diagram', 'flow'], route: ['routeflow', 'routefile', 'processor', 'template'], endpoint: ['endpoint'], apictl: ['api', 'controller', 'command'] };
@@ -3344,7 +3334,7 @@ fetch('/api/config').then(r => r.json()).then(c => {
   for (const [k, id] of Object.entries(CONN_FIELDS)) if (!$(id).value && c[k]) $(id).value = c[k];
   updateState();
   refreshAll();
-}).catch(() => setConnStatus('Server not reachable. Is eComZline running?', true));
+}).catch(() => setConnStatus('Server not reachable. Is EnterpriseZline running?', true));
 
 const savedList = store.json('pickList');
 if (savedList && Array.isArray(savedList.entries) && savedList.entries.length) loadPickList(savedList);

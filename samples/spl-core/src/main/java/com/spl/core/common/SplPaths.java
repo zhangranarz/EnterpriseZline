@@ -1,6 +1,6 @@
 package com.spl.core.common;
 
-/** Paths shared by every SPL application (demo file for eComZline; not real code). */
+/** Paths shared by every SPL application (demo file for EnterpriseZline; not real code). */
 public final class SplPaths {
 
     public static final String PAYMENTS = "/spl/payments";

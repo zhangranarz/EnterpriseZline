@@ -1,5 +1,5 @@
 // Lightweight Java endpoint scanner: finds Spring MVC / JAX-RS mappings and matches them
-// against an eCommAPI path. It is a heuristic text scan, not a full Java parser.
+// against an EnterpriseAPI path. It is a heuristic text scan, not a full Java parser.
 // Shared by the browser page and the Node tests.
 (function () {
 'use strict';
@@ -413,7 +413,7 @@ function commandHandlerOf(src, method) {
   return command ? { command, validator: attr('validator'), line } : null;
 }
 
-// Follows an eComm API through its code. Each source is a file's text, or null if not pulled.
+// Follows an Enterprise API through its code. Each source is a file's text, or null if not pulled.
 //   API path -> Endpoint: the Endpoint methods whose mapping matches apiPath (exact, or the end of
 //                         it); with no apiPath, every mapped Endpoint method.
 //   Endpoint -> API, Controller: the method with the Endpoint method's own name in each file
@@ -618,7 +618,7 @@ function findRouteSections(src, names) {
   return found;
 }
 
-// Lines of a route/configuration file (any text format, e.g. XML) that belong to an eComm API.
+// Lines of a route/configuration file (any text format, e.g. XML) that belong to an Enterprise API.
 // In order, the first that finds something:
 //   'path': lines holding a path pattern that matches the API path: the whole of one of them
 //           matching the end of the other, so a context path like /spl-banking may be on either
@@ -680,8 +680,8 @@ function pathRegex(path) {
   return parts.join('');
 }
 
-// exact: the path matches the whole eCommAPI; suffix: it matches the end of it
-// (the eCommAPI usually carries a context path such as /spl-banking that the code omits).
+// exact: the path matches the whole EnterpriseAPI; suffix: it matches the end of it
+// (the EnterpriseAPI usually carries a context path such as /spl-banking that the code omits).
 function matchEndpoints(endpoints, api) {
   const target = normaliseApi(api);
   if (!target) return [];
@@ -736,7 +736,7 @@ function findClassForBean(rows, bean) {
   return pickOne((rows || []).filter(r => !r.name && simpleName(r.cls) === cls));
 }
 
-// Lines that mention the eCommAPI text or its last path segment.
+// Lines that mention the EnterpriseAPI text or its last path segment.
 function textHits(src, api) {
   const target = normaliseApi(api);
   if (!target || target === '/') return [];
@@ -791,5 +791,5 @@ function componentTypes(src, constant = () => null) {
 
 const api = { analyse, findEndpoints, findMethods, traceFlows, commandHandlerOf, findRouteSections, findRouteLines, matchEndpoints, pathRank, searchIndex, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
 if (typeof module === 'object' && module.exports) module.exports = api;
-else window.eComZJava = api;
+else window.EnterpriseZJava = api;
 })();

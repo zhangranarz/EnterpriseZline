@@ -197,10 +197,10 @@
   }
 
   const TEMPLATE_CSV = 'Bitbucket URL,Project key,Repository\r\n' +
-    'https://bitbucket.yourcompany.com,ECOM,ecomm-api\r\n' +
-    ',,ecomm-batch\r\n';
+    'https://bitbucket.yourcompany.com,ENT,enterprise-api\r\n' +
+    ',,enterprise-batch\r\n';
 
   const api = { readTable, readXlsx, readCsv, toEntries, readZip, COLUMNS, TEMPLATE_CSV, ExcelError };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else window.eComZExcel = api;
+  else window.EnterpriseZExcel = api;
 })();

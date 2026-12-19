@@ -223,5 +223,5 @@
 
   const api = { flowGraph, toSvg, routeLabel, routeFits, LAYERS };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else window.eComZDiagram = api;
+  else window.EnterpriseZDiagram = api;
 })();

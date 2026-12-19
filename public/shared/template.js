@@ -74,5 +74,5 @@
 
   const api = { fieldValues, serviceVersions };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else window.eComZTemplate = api;
+  else window.EnterpriseZTemplate = api;
 })();
