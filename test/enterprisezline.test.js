@@ -1216,7 +1216,8 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
     ['integration/IdGenerator.java', 'Generator'], ['integration/sub/PayProcessor.java', 'Processor'], ['integration/PayResponse.java', 'Model[Response]'], ['integration/PayClient.java', 'Integration[NA]'],
     ['vo/Order.java', 'Model[VO]'], ['vo/EvaTransa.java', 'Model[VO]'], ['model/vo/sub/EvaTransa.java', 'Model[VO]'], ['vo/PayRequest.java', 'Model[Request]'],
     ['dao/TranDAOBase.java', 'DAO'], ['dao/TranHelper.java', 'DAO'], ['dao/impl/TranHelper.java', 'DAO'], ['dao/impl/TranDAOImpl.java', 'DAOImpl'], ['dao/TranRequest.java', 'Model[Request]'],
-    ['domain/dao/TranDaoBase.java', 'DAO'], ['web/TranDAOBase.java', 'Entity[Base]'], ['api/v1/X.java', 'V1[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
+    ['domain/dao/TranDaoBase.java', 'DAO'], ['web/TranDAOBase.java', 'Entity[Base]'],
+    ['entity/TranDtl.java', 'Entity[NA]'], ['domain/entity/sub/TranDtl.java', 'Entity[NA]'], ['entities/TranDtl.java', 'Entity[NA]'], ['entity/TranDetail.java', 'Entity[Detail]'], ['api/v1/X.java', 'V1[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
     ['web/Database.java', 'Web[NA]'], ['web/Audit.java', 'Web[NA]'], ['service/JobRunner.java', 'Runner'], ['AppBootApplication.java', 'Boot'],
   ];
   assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));
