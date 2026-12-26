@@ -1858,8 +1858,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command'],
-    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command file (a name ending in Command) in any other folder that no other list\'s folders pick',
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'],
+    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command and Processor file (a name ending in Command or Processor) in any other folder that no other list\'s folders pick',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
@@ -1874,8 +1874,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO'],
-    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO file (a name ending in DAO or Dao) in any other folder that no other list\'s folders pick',
+    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO', 'Mapper'],
+    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO and Mapper file (a name ending in DAO, Dao or Mapper) in any other folder that no other list\'s folders pick',
     head: ['Name', 'Type', 'Methods / SQL ids', 'Tables', 'File', 'File path'],
     read: (info, text, file) => {
       if (/\.xml$/i.test(file)) {
