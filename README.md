@@ -104,7 +104,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Entity[Detail], Entity[Feature], Entity[Group], Entity[Base], Repo | ending in `Detail`, `Feature`, `Group`, `Base`, `Repo` |
 | Model[RequestBody], Model[ResponseBody], Model[Info], Model[VO], Model[Details], Model[Response] | ending in `RequestBody`, `ResponseBody`, `Info`, `VO`, `Details`, `Response` or `Res` (Model[Response]: `PayRes.java`, not `Pres.java`) |
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
-| Utils, Publisher, Generator, Processor, Exception, Setup, Handler | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler` |
+| Utils, Publisher, Generator, Processor, Exception, Setup, Handler, Builder, Template | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler`, `Builder`, `Template` (a `.java` file; `.vm` and `.ftl` files are Template by their type) |
 | Entity[NA], Model[NA], Constants, Integration, Repo, Config | ending in `Entity`; `Dto` or `Enum`; `Constants`; `Client`; `Repository`; `Properties` |
 | Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
 | Model[NA] | any other `.java` file under a folder `model`, also in its subfolders: `model/payment/Card.java` (a nearer folder with its own rule wins: `model/vo/Card.java` is Model[VO]) |
