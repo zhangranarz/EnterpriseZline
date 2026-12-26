@@ -57,6 +57,7 @@ const DEFAULT = [
   'Model[Response]=*Response.java',
   'Exception=*Exception.java',
   'Setup=*Setup.java',
+  'Handler=*Handler.java',
   'Entity[NA]=*Entity.java',
   'Model[NA]=*Dto.java, *Enum.java',
   'Constants=*Constants.java',
@@ -102,8 +103,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '02b9d447';
+const DEFAULT_HASH = '0670271e';
 const OLD_DEFAULTS = new Set([
+  '02b9d447',
   '9fbfa5f7', 'ce0f87c9', '30d05896', 'c2c8a7d1', '29720283', 'bd63ddca', 'f4f573e2', '6a32a741',
   '0b1c219a', '5bec8c4c', '693bf211', '6763ccbc', '1c843f98', '8a69816d', '05ded430', 'c1e1a993',
   '141ab1c5', 'cbef18c8', '5725d821', '952662ec', 'c473f44d', 'a99d3fa2', 'a062faf9', 'c5c79830',
