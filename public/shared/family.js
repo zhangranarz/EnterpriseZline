@@ -77,9 +77,8 @@
 
   // What the rows of each list define.
   const routeKeys = r => [r.id && `id ${r.id}`, ...(r.froms && r.froms.length ? r.froms : [r.from]).filter(Boolean).map(u => `from ${u.split('?')[0]}`)].filter(Boolean);
-  const endpointKeys = r => (r.methods || 'ANY').split(/,\s*/).map(m => `${m} ${r.path.replace(/\{[^}]*\}/g, '{}')}`);
 
-  const api = { sameRepo, nameOf, parseRepo, familyOf, nameFrom, locate, mergeFiles, markOverrides, routeKeys, endpointKeys };
+  const api = { sameRepo, nameOf, parseRepo, familyOf, nameFrom, locate, mergeFiles, markOverrides, routeKeys };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZFamily = api;
 })();

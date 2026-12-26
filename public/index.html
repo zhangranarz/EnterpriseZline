@@ -45,7 +45,6 @@
           <label for="api"><span>API</span></label>
           <div class="api-row">
             <input id="api" name="api" placeholder="/spl-banking/enq/customer/portfolio/12345" autocomplete="off">
-            <button id="find-ep" type="button" title="Find the Endpoint file for this API in the Endpoint index (made by the Repository tab)">Find Endpoint</button>
           </div>
           <div id="api-country" class="api-country" role="status" hidden></div>
           <div id="find-ep-result" class="find-result" hidden></div>
@@ -219,29 +218,10 @@
         <div id="repo-tree" class="repo-tree"></div>
       </section>
       <section id="eps-result" class="card repo-sub" data-sub="endpoints" role="tabpanel" aria-labelledby="sub-endpoints">
-        <!-- Sub-sub-tabs: Endpoint File (API path -> Endpoint method), API File and Controller (files by name) -->
+        <!-- Sub-sub-tabs: API File and Controller (files by name) -->
         <div id="ep-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Endpoints">
-          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="endpoint" aria-controls="ep-result" aria-selected="true" tabindex="0">Endpoint File <span class="subtab-count" id="sub-epfile-count"></span></button>
-          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="api" aria-controls="af-result" aria-selected="false" tabindex="-1">API File <span class="subtab-count" id="sub-apis-count"></span></button>
+          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="api" aria-controls="af-result" aria-selected="true" tabindex="0">API File <span class="subtab-count" id="sub-apis-count"></span></button>
           <button type="button" class="subtab subsubtab" role="tab" data-bmsub="controller" aria-controls="cf-result" aria-selected="false" tabindex="-1">Controller <span class="subtab-count" id="sub-controllers-count"></span></button>
-        </div>
-        <div id="ep-result" class="bm-sub" data-bmsub="endpoint" role="tabpanel">
-          <div class="card-title rf-title">Endpoint File <span id="ep-state" class="state"></span>
-            <span class="rf-all">
-              <span class="ep-folder-label">Java files under folders</span>
-              <input id="ep-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: pay* (names starting with pay), base/rest (folders in a row), *Endpoint.java (file names, in any folder)" placeholder="endpoint, endpoints, controller, …" autocomplete="off">
-              <button id="ep-go" type="button">Map endpoints</button>
-              <button id="ep-copy" type="button" hidden>Copy</button>
-            </span>
-          </div>
-          <p id="ep-note" class="note" hidden></p>
-          <div id="ep-country" class="country-filter" role="group" aria-label="Show the mappings of a country" hidden></div>
-          <div class="table-wrap">
-            <table id="ep-table" hidden>
-              <thead><tr><th>HTTP</th><th>API path</th><th>Country</th><th>Endpoint</th><th>Request</th><th>Response</th><th>File</th><th>File path</th><th></th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
         </div>
         <div id="af-result" class="bm-sub" data-bmsub="api" role="tabpanel" hidden>
           <div class="card-title rf-title">API File <span id="af-state" class="state"></span>

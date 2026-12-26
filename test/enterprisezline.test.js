@@ -1361,29 +1361,6 @@ test('Repository tab demo: the Path -> Endpoint mappings of the files under the 
   assert.deepStrictEqual(map('EndpointHeaders.java'), []);  // shown as "no Spring or JAX-RS mapping"
 });
 
-test('Find Endpoint: the API searched in the Endpoint index, like in an Endpoint file', () => {
-  const { searchIndex } = require('../public/shared/java');
-  const rows = [
-    { methods: 'GET', path: '/accounts/{accountId}', cls: 'AccountEndpoint', method: 'getAccount', file: 'src/main/java/com/endpoint/AccountEndpoint.java' },
-    { methods: 'GET', path: '/accounts/{accountId}/balance', cls: 'AccountEndpoint', method: 'getBalance', file: 'src/main/java/com/endpoint/AccountEndpoint.java' },
-    { methods: 'GET', path: '/transfers/{transferRef}', cls: 'TransferEndpoint', method: 'getTransfer', file: 'src/main/java/com/endpoint/TransferEndpoint.java' },
-    { methods: 'DELETE', path: '/transfers/{transferRef}', cls: 'TransferEndpoint', method: 'cancelTransfer', file: 'src/main/java/com/endpoint/TransferEndpoint.java' },
-    { methods: 'POST', path: '/balance', cls: 'Other', method: 'x', file: 'Other.java' },
-  ];
-  const found = api => searchIndex(rows, api).map(m => `${m.match} ${m.methods} ${m.path} ${m.cls}.${m.method}`);
-  // A context path and a query string are allowed for; the longer end-of-path match comes first.
-  assert.deepStrictEqual(found('/spl-banking/accounts/123-456/balance?x=1'), [
-    'suffix GET /accounts/{accountId}/balance AccountEndpoint.getBalance',
-    'suffix POST /balance Other.x',
-  ]);
-  assert.deepStrictEqual(found('https://host/transfers/T-9'), [
-    'exact GET /transfers/{transferRef} TransferEndpoint.getTransfer',
-    'exact DELETE /transfers/{transferRef} TransferEndpoint.cancelTransfer',
-  ]);
-  assert.deepStrictEqual(found('/payments/submit'), []);
-  assert.deepStrictEqual(searchIndex(undefined, '/x'), []);
-});
-
 test('Repository tab demo: the Route Id -> From URI mappings of the XML files under the routes folder', () => {
   const dir = path.join(SAMPLES, 'banking-api', 'src/main/resources/routes');
   const files = [];
@@ -1725,13 +1702,6 @@ test('the API and Controller behind an Endpoint: by its calls, its route, or the
   assert.deepStrictEqual(await run({ ...sends, ...api, ...ctl }, ['other']), ['-', '-', '']);
 });
 
-test('pathRank: longer paths first, then fixed text before variables, whatever their names', () => {
-  const { pathRank } = require('../public/shared/java');
-  const order = ['/{x}', '/a/{aVeryLongName}', '/a/go', '/b/{id}/c', '/b/a/{id}/c'];
-  assert.deepStrictEqual(order.slice().reverse().sort((a, b) => pathRank(a) - pathRank(b)), order);
-  assert.strictEqual(pathRank('/a/{id}'), pathRank('/a/{aVeryLongName}'));
-});
-
 test('folder boxes: names, *, folders in a row, file names; and folders with processors not covered', () => {
   const { filesInFolders, helperFolders } = require('../public/shared/location');
   const files = [
@@ -1818,8 +1788,6 @@ test('a repository and its base: names, family, files together, what overrides w
     { id: 'v', froms: ['direct:v'], level: 0 }, { id: 'v2', froms: ['direct:v?x=1'], level: 1 }, { id: 'a', froms: ['direct:a'], level: 1 }, { id: 'v', from: 'direct:z', level: 2 },
   ], F.routeKeys);
   assert.deepStrictEqual(rows.map(r => [r.overridden, r.overrides]), [[false, [1, 2]], [true, []], [false, []], [true, []]]);
-  const eps = F.markOverrides([{ methods: 'GET', path: '/a/{id}', level: 0 }, { methods: 'GET, POST', path: '/a/{key}', level: 1 }, { methods: 'POST', path: '/b', level: 1 }], F.endpointKeys);
-  assert.deepStrictEqual(eps.map(r => r.overridden), [false, true, false]);
 });
 
 test('demo spl-payments extends spl-core: paths, API, Controller and Processors found across both', async () => {

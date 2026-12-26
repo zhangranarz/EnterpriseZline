@@ -795,20 +795,6 @@ function matchEndpoints(endpoints, api) {
   return out.sort((a, b) => (a.match === b.match ? b.path.length - a.path.length : a.match === 'exact' ? -1 : 1));
 }
 
-// How well a matching path fits: more segments first, then fewer {variables}, as Spring chooses
-// (/pay/submit before /pay/{id}). The name of a variable makes no difference.
-function pathRank(path) {
-  const segments = path.split('/').filter(Boolean);
-  return segments.length * 100 - segments.filter(s => /[{*]/.test(s)).length;
-}
-
-// The Endpoint index (Repository tab: one row per mapping, { path, methods, cls, method, file, ... })
-// searched for an API, by the same rules as an Endpoint file: exact matches first, then the longest
-// end-of-path matches. Each result is its row with match: 'exact' | 'suffix'.
-function searchIndex(rows, api) {
-  return matchEndpoints((rows || []).map(r => ({ ...r, paths: [r.path] })), api).map(({ paths, ...m }) => m);
-}
-
 // The API and the Controller file of an Endpoint, from the API File and Controller lists (Repository tab): those with a
 // method of the Endpoint method's name. apis, controllers: [{ type, name, file, project, repo, level, supers }], a row per
 // method. Of several files: those with the Endpoint's own word (PaymentEndpoint: PaymentApi), then the Controller that
@@ -917,7 +903,7 @@ function componentTypes(src, constant = () => null) {
   });
 }
 
-const api = { analyse, findEndpoints, findMethods, declaredMethods, traceFlows, commandHandlerOf, methodHandlers, handlerClass, mainHandler, routeUriTest, findRouteSections, findRouteLines, matchEndpoints, pathRank, searchIndex, findApiFiles, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
+const api = { analyse, findEndpoints, findMethods, declaredMethods, traceFlows, commandHandlerOf, methodHandlers, handlerClass, mainHandler, routeUriTest, findRouteSections, findRouteLines, matchEndpoints, findApiFiles, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZJava = api;
 })();
