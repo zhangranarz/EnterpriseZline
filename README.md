@@ -101,7 +101,8 @@ Each file has a tag with its probable **nature**, from its name and folders only
 | Integration | every `.java` under `integration` |
 | Model[Request], Model[RequestBody], Model[RequestDetail], Model[Info], Model[VO], Model[Details], Model[NA] | under `model`: `*Request.java`, `*RequestBody.java`, `*RequestDetail.java`, `*Info.java`, `*VO.java`, `*Details.java`; any other. Under `vo` (also `domain/vo`): `*VO.java` is Model[VO], any other Model[NA] |
 | Command, Command[NA] | `processing/*Command.java`; any other under `processing` |
-| Service, Service[NA] | `service/*Service.java`; any other under `service` (also `…ServiceImpl.java`) |
+| ServiceImpl, ServiceImpl[NA] | `service/impl/*ServiceImpl.java`; any other under `service/impl` |
+| Service, Service[NA] | `service/*Service.java`; any other under `service` |
 | Utils, Publisher, Utils[NA] | `utils/*Utils.java`, `utils/*Publisher.java`; any other under `utils` |
 | Others | every other file (also `.xml`, `.yml`, `pom.xml`, …) |
 
