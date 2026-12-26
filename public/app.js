@@ -513,10 +513,10 @@ $('countries').addEventListener('input', () => {
 
 const natureRules = () => Natures.parseRules(store.get('natures')).rules;
 function showNatures() {
-  const { rules, bad } = Natures.parseRules($('natures').value);
-  $('natures-note').textContent = `${rules.length} nature${rules.length === 1 ? '' : 's'}: ${rules.map(r => r.name).join(', ')}. ` +
+  const { names, bad } = Natures.parseRules($('natures').value);
+  $('natures-note').textContent = `${names.length} nature${names.length === 1 ? '' : 's'}: ${names.join(', ')}. ` +
     (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
-    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. Upper or lower case does not matter. A file that no rule fits is Others. Empty: the usual rules.';
+    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. The first line that fits wins; a nature can have several lines. Upper or lower case does not matter. A file that no rule fits is Others. Empty: the usual rules.';
 }
 $('natures').value = store.get('natures') || Natures.DEFAULT;
 showNatures();
@@ -2145,11 +2145,11 @@ function drawNatureFilter(scan, matching) {
   for (const p of matching) { const n = (natureOfFile(scan, p) || {}).name || ''; counts.set(n, (counts.get(n) || 0) + 1); }
   const toCheck = matching.filter(p => missedBy(scan, p)).length;
   if (natureFilter != null && !counts.has(natureFilter) && !(natureFilter === CHECK && toCheck)) natureFilter = null;
-  const order = natureRules().map(r => r.name);
+  const order = [...new Set(natureRules().map(r => r.name))];
   const keys = [...counts.keys()].sort((a, b) => (a ? order.indexOf(a) : 1e9) - (b ? order.indexOf(b) : 1e9));
   const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
   $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
-    keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().find(r => r.name === k).patterns.map(p => p.text).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
+    keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().filter(r => r.name === k).flatMap(r => r.patterns.map(p => p.text)).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
     (toCheck ? button(CHECK, `Check ${toCheck}`, 'Named like the files of a list of this tab (by its nature), but not in that list: its folder is not in the list\'s folder box', 'nature-check') : '');
   $('repo-nature').hidden = !matching.length;
 }

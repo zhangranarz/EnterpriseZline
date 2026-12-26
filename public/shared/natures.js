@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 
-// One rule a line, the first that fits wins: Nature=pattern, pattern. A file that no rule fits is Others. A pattern without / is a file name (* for any
+// One rule a line, the first that fits wins (top to bottom; a nature can have several lines, each checked in its place): Nature=pattern, pattern. A file that no rule fits is Others. A pattern without / is a file name (* for any
 // characters); with /, folders in a row and then a file name: routes/*.xml is an .xml file anywhere under a folder routes.
 const DEFAULT = [
   'Test=src/test/*, *Test.java, *Tests.java, *IT.java',
@@ -51,6 +51,33 @@ const DEFAULT = [
   'Utils=utils/*Utils.java',
   'Publisher=utils/*Publisher.java',
   'Utils[NA]=utils/*.java',
+  '# Any other folder: by the end of the file name (RequestDetail before Detail)',
+  'Controller=*Controller.java',
+  'Api=*Api.java',
+  'Validator=*Validator.java',
+  'Config=*Config.java',
+  'Resolver=*Resolver.java',
+  'DAOImpl=*DAOImpl.java',
+  'DAO=*DAO.java',
+  'Mapper=*Mapper.java',
+  'Model[RequestDetail]=*RequestDetail.java',
+  'Entity[Detail]=*Detail.java',
+  'Entity[Feature]=*Feature.java',
+  'Entity[Group]=*Group.java',
+  'Entity[Base]=*Base.java',
+  'Repo=*Repo.java',
+  'Model[Request]=*Request.java',
+  'Model[RequestBody]=*RequestBody.java',
+  'Model[Info]=*Info.java',
+  'Model[VO]=*VO.java',
+  'Model[Details]=*Details.java',
+  'Command=*Command.java',
+  'Service=*Service.java',
+  'Utils=*Utils.java',
+  'Publisher=*Publisher.java',
+  'Generator=*Generator.java',
+  'Processor=*Processor.java',
+  'Model[Response]=*Response.java',
 ].join('\n');
 
 const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
@@ -64,7 +91,8 @@ function patternOf(text) {
   return new RegExp(`(?:^|/)${dirs.length ? `${dirs.join('/')}/(?:.*/)?` : ''}${name}$`, 'i');
 }
 
-// The rules of a text: { rules: [{ name, patterns: [{ text, rx }] }], bad: [lines that are not a rule] }. Empty: DEFAULT.
+// The rules of a text: { rules: [{ name, patterns: [{ text, rx }] }] (one per line, in order), names: [each nature once, in order],
+// bad: [lines that are not a rule] }. Empty: DEFAULT.
 function parseRules(text) {
   const rules = [];
   const bad = [];
@@ -74,10 +102,11 @@ function parseRules(text) {
     const m = /^([^=]+?)\s*=\s*(.+)$/.exec(line);
     const patterns = m ? m[2].split(',').map(p => p.trim()).filter(Boolean).map(p => ({ text: p, rx: patternOf(p) })).filter(p => p.rx) : [];
     if (!patterns.length) { bad.push(line); continue; }
+    // The same nature on another line (upper or lower case alike): the same name, checked in this line's place.
     const same = rules.find(r => r.name.toLowerCase() === m[1].toLowerCase());
-    if (same) same.patterns.push(...patterns); else rules.push({ name: m[1], patterns });
+    rules.push({ name: same ? same.name : m[1], patterns });
   }
-  return { rules, bad };
+  return { rules, names: [...new Set(rules.map(r => r.name))], bad };
 }
 
 // The nature of a file: { name, pattern } of the first rule that fits, or null.
