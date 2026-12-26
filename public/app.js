@@ -1858,8 +1858,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing',
-    about: 'The classes that run a step of the business flow: their methods and what they use',
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command'],
+    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command file (a name ending in Command) in any other folder that no other list\'s folders pick',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
@@ -1874,8 +1874,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'],
-    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name',
+    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO'],
+    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO file (a name ending in DAO or Dao) in any other folder that no other list\'s folders pick',
     head: ['Name', 'Type', 'Methods / SQL ids', 'Tables', 'File', 'File path'],
     read: (info, text, file) => {
       if (/\.xml$/i.test(file)) {
@@ -1970,15 +1970,17 @@ function layerList(def) {
     const ext = def.ext || '.java';
     const inFolders = Loc.filesInFolders(scan.files, folderNames(box.value.trim() || def.folders), ext);
     const seen = new Set(inFolders);
-    const named = (def.byNature || []).length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && def.byNature.includes((natureOfFile(scan, p) || {}).name)) : [];
+    const byNature = def.byNature || [];
+    let taken = null;  // the files that the other lists' folders pick
+    const takenByOthers = () => taken || (taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java'))));
+    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && byNature.includes((natureOfFile(scan, p) || {}).name) && !takenByOthers().has(p)) : [];
     const everything = [...inFolders, ...named];
     const isTest = Loc.isTestFile(scan.folder + '/');
     let files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - files.length;
     let others = 0;
     if (def.othersFirst) {
-      const taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java')));
-      const kept = files.filter(p => !taken.has(p));
+      const kept = files.filter(p => !takenByOthers().has(p));
       others = files.length - kept.length;
       files = kept;
     }
