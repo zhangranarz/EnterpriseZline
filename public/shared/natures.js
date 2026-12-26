@@ -74,6 +74,7 @@ const DEFAULT = [
   'XSD=*.xsd',
   'Template=*.vm, *.ftl',
   'JSON=*.json',
+  'SQL=*.sql',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA]; v1, v2, … and impl are skipped)',
   '{Folder}[NA]=*.java',
 ].join('\n');
