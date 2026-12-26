@@ -517,7 +517,7 @@ function showNatures() {
   const { rules, bad } = Natures.parseRules($('natures').value);
   $('natures-note').textContent = `${rules.length} nature${rules.length === 1 ? '' : 's'}: ${rules.map(r => r.name).join(', ')}. ` +
     (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
-    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. Upper or lower case does not matter. A file that no rule fits is Other. Empty: the usual rules.';
+    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. Upper or lower case does not matter. A file that no rule fits is Others. Empty: the usual rules.';
 }
 $('natures').value = store.get('natures') || Natures.DEFAULT;
 showNatures();
@@ -2242,19 +2242,18 @@ function repoTreeOf(paths, base) {
 
 // Folders start hidden (as in Route flow); Expand all / Hide all, and a filter that shows only the
 // files whose name or path contains the text, with their folders expanded.
-let natureFilter = null;  // the nature shown in Folders ('' for Other, CHECK for the files to check), null for all
+let natureFilter = null;  // the nature shown in Folders ('' for Others, CHECK for the files to check), null for all
 const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
-// The natures (Settings › File natures) each layer is meant to have, its own first. A Service or Processor in a
-// processing folder, or a Service in an integration folder, is where it should be, so not to check.
-const LAYER_NATURES = { processing: ['Processing', 'Service', 'Processor'], service: ['Service'], dao: ['Data access'], integration: ['Integration', 'Service'], config: ['Configuration'] };
+// The natures (Settings › File natures) each layer is meant to have, its own first.
+const LAYER_NATURES = { processing: ['Command'], service: ['Service'], dao: ['DAO', 'DAOImpl', 'Mapper'], integration: ['Integration'], config: ['Config', 'Resolver'] };
 const repoLists = () => [
-  { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['API'], map: () => apiFileList.map() },
+  { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
-  { key: 'bm', label: 'Bean', box: 'bm-folder', folders: BM_FOLDERS, ext: '.xml', natures: ['Spring beans', 'Route'], map: () => mapBeans() },
-  { key: 'pm', label: 'Processor', box: 'pm-folder', folders: 'processor, processors', ext: '.java', natures: ['Processor', 'Util'], map: () => processorList.map() },
-  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Util', 'Processor'], map: () => utilList.map() },
+  { key: 'bm', label: 'Bean', box: 'bm-folder', folders: BM_FOLDERS, ext: '.xml', natures: [], map: () => mapBeans() },
+  { key: 'pm', label: 'Processor', box: 'pm-folder', folders: 'processor, processors', ext: '.java', natures: [], map: () => processorList.map() },
+  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher'], map: () => utilList.map() },
   ...layerLists.map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
 ];
 // The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
@@ -2295,7 +2294,7 @@ function drawNatureFilter(scan, matching) {
   const keys = [...counts.keys()].sort((a, b) => (a ? order.indexOf(a) : 1e9) - (b ? order.indexOf(b) : 1e9));
   const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
   $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
-    keys.map(k => button(k, `${k || 'Other'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().find(r => r.name === k).patterns.map(p => p.text).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
+    keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().find(r => r.name === k).patterns.map(p => p.text).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
     (toCheck ? button(CHECK, `Check ${toCheck}`, 'Named like the files of a list of this tab (by its nature), but not in that list: its folder is not in the list\'s folder box', 'nature-check') : '');
   $('repo-nature').hidden = !matching.length;
 }
@@ -2397,7 +2396,7 @@ function folderTable(paths) {
     ...[...paths].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(p => {
       const n = natureOfFile(scan, p);
       const meant = missedBy(scan, p);
-      return [p.split('/').pop(), n ? n.name : 'Other', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
+      return [p.split('/').pop(), n ? n.name : 'Others', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
     })];
 }
 // Copy: the files shown, with their nature.

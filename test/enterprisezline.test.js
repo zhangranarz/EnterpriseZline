@@ -1202,13 +1202,22 @@ test('Processor Logic: conditions, else, switch, loops, catches and calls', () =
 test('File natures: by name and folders, the first rule that fits, rules the user writes', () => {
   const N = require('../public/shared/natures');
   const { rules } = N.parseRules('');
-  const of = p => (N.natureOf(p, rules) || { name: 'Other' }).name;
+  const of = p => (N.natureOf(p, rules) || { name: 'Others' }).name;
+  const J = 'src/main/java/com/a/';
   assert.deepStrictEqual([
-    'src/main/java/com/a/processor/PaymentFeeProcessor.java', 'src/main/java/com/a/GetPaymentValidator.java', 'src/test/java/com/a/PaymentFeeProcessor.java',
-    'src/main/java/com/a/PaymentValidatorTest.java', 'src/main/java/com/a/api/PaymentApiController.java', 'src/main/java/com/a/api/PaymentApi.java',
-    'src/main/resources/routes/base/payment-routes.xml', 'src/main/resources/spring/refund-beans.xml', 'src/main/resources/templates/a.vm',
-    'src/main/resources/application-dev.yml', 'pom.xml', 'src/main/java/com/a/PaymentDAO.java', 'README.md', 'src/main/resources/logback.xml',
-  ].map(of), ['Processor', 'Validator', 'Test', 'Test', 'Controller', 'API', 'Route', 'Spring beans', 'Template', 'Application config', 'Build', 'Data access', 'Other', 'Other']);
+    'api/PaymentController.java', 'api/PaymentApi.java', 'api/PaymentHelper.java', 'api/validator/AmountValidator.java', 'api/validator/Rules.java',
+    'config/WebConfig.java', 'config/TenantResolver.java', 'config/Beans.java', 'dao/OrderDao.java', 'dao/Helper.java', 'dao/impl/OrderDAOImpl.java', 'dao/impl/OrderDAO.java',
+    'data/mapper/OrderMapper.java', 'data/mapper/X.java', 'data/Other.java', 'domain/entity/OrderDetail.java', 'domain/entity/OrderFeature.java', 'domain/entity/OrderGroup.java',
+    'domain/entity/OrderDetails.java', 'domain/repo/OrderRepo.java', 'domain/repo/X.java', 'integration/PayClient.java',
+    'model/PayRequest.java', 'model/PayRequestBody.java', 'model/PayRequestDetail.java', 'model/PayInfo.java', 'model/PayVO.java', 'model/PayDetails.java', 'model/Pay.java',
+    'processing/SubmitCommand.java', 'processing/Helper.java', 'service/OrderService.java', 'service/impl/OrderServiceImpl.java',
+    'utils/MoneyUtils.java', 'utils/EventPublisher.java', 'utils/X.java', 'vo/OrderVO.java', 'vo/Order.java', 'service/JobRunner.java', 'AppBootApplication.java',
+  ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)), [
+    'Controller', 'Api', 'Api[NA]', 'Validator', 'Validator[NA]', 'Config', 'Resolver', 'Config[NA]', 'DAO', 'DAO[NA]', 'DAOImpl', 'DAOImpl[NA]',
+    'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Repo', 'Repo[NA]', 'Integration',
+    'Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[NA]',
+    'Command', 'Command[NA]', 'Service', 'Service[NA]', 'Utils', 'Publisher', 'Utils[NA]', 'Model[VO]', 'Model[NA]', 'Runner', 'Boot',
+    'Test', 'Others', 'Others']);
   const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
   assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java|*Step.java'], ['not a rule']]);
   assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java' });
