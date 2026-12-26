@@ -8,11 +8,14 @@
 // a/**/*.java: the same, but a subfolder of a with no rule of its own is not looked at by file name first (see natureOf).
 // {Folder} in a nature's name: the name of the file's own folder, first letter upper case, the rest lower case.
 const DEFAULT = [
+  '# Others: no nature (Java package and module descriptions)',
+  'Others=package-info.java, module-info.java',
   'Test=src/test/*, *Test.java, *Tests.java, *IT.java',
   'Runner=*Runner.java',
   'Boot=*BootApplication.java',
-  '# Under a folder dao (any depth): DAOImpl by its ending, then DAO for a name with DAO anywhere in it (TranDAOBase.java)',
+  '# Under a folder dao (any depth): DAOImpl and Util(s) by their ending, then DAO for a name with DAO starting a word in it (TranDAOBase.java)',
   'DAOImpl=dao/**/*DAOImpl.java',
+  'Utils=dao/**/*Utils.java, dao/**/*Util.java',
   'DAO=dao/**/*DAO*.java',
   '# By the end of the file name, in any folder (RequestDetail before Detail, ServiceImpl before Service)',
   'Controller=*Controller.java',
@@ -44,6 +47,12 @@ const DEFAULT = [
   'Processor=*Processor.java',
   'Model[Response]=*Response.java',
   'Exception=*Exception.java',
+  'Entity[NA]=*Entity.java',
+  'Model[NA]=*Dto.java, *Enum.java',
+  'Constants=*Constants.java',
+  'Integration=*Client.java',
+  'Repo=*Repository.java',
+  'Config=*Properties.java',
   '# Any other .java file under a folder vo (any depth): Model[VO]',
   'Model[VO]=vo/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
@@ -52,7 +61,9 @@ const DEFAULT = [
   'Entity[NA]=entity/**/*.java, entities/**/*.java',
   '# Any other .java file under a folder util or utils (any depth): Utils[NA]',
   'Utils[NA]=util/**/*.java, utils/**/*.java',
-  '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA])',
+  '# MyBatis mapper XML: an .xml file under a folder mapper (any depth)',
+  'Mapper[XML]=mapper/**/*.xml',
+  '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA]; v1, v2, … and impl are skipped)',
   '{Folder}[NA]=*.java',
 ].join('\n');
 
@@ -60,11 +71,16 @@ const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\
 
 // A file name pattern as a test. Upper or lower case alike, except that an ending written with a capital first
 // letter (*Base.java) must start a word there: OrderBase.java and KnowledgeBase.java fit, Database.java does not.
+// The same for *DAO*.java: DAO must start a word somewhere (TranDAOBase, TranDaoBase), not Bandaoxx.
 function nameTest(text) {
   const rx = new RegExp(`^${glob(text)}$`, 'i');
-  const m = /^\*([A-Z][^*]*)$/.exec(text);
-  if (!m) return name => rx.test(name);
-  return name => rx.test(name) && /[A-Z]/.test(name[name.length - m[1].length]);
+  if (!/^\*[A-Z]/.test(text)) return name => rx.test(name);
+  const rest = new RegExp(`^${glob(text.slice(1))}$`, 'i');
+  return name => {
+    if (!rx.test(name)) return false;
+    for (let i = 0; i < name.length; i++) if (/[A-Z]/.test(name[i]) && rest.test(name.slice(i))) return true;
+    return false;
+  };
 }
 
 // A pattern as a test of a path: { text, rx, dirs, name, depth(path) }. dirs: the folders in a row (none: a file name
@@ -113,7 +129,9 @@ function parseRules(text) {
 // (service/helper/OrderDAO.java), the file name rules after the folder rules come first: DAO; [NA] when none fits.
 const isFolderRule = r => r.patterns.every(p => p.dirs > 0);
 // {Folder} in a rule's name: the file's own folder (mapper -> Mapper); null for a file with no folder.
-const folderOf = path => { const parts = String(path).split('/'); return parts.length > 1 ? parts[parts.length - 2] : ''; };
+// Its nearest folder, past version folders (v1, v2.1) and impl: api/v1/X.java -> api, service/impl/X.java -> service.
+const SKIP_FOLDER = /^(v\d+([._]\d+)*|impl)$/i;
+const folderOf = path => String(path).split('/').slice(0, -1).reverse().find(f => !SKIP_FOLDER.test(f)) || '';
 const nameOf = (r, path) => {
   if (!r.name.includes('{Folder}')) return r.name;
   const f = folderOf(path);
@@ -135,6 +153,7 @@ function natureOf(path, rules) {
   for (let i = 0; i < rules.length; i++) {
     const first = fit(rules[i]);
     if (!first) continue;
+    if (rules[i].name.toLowerCase() === 'others') return null;  // a rule named Others: no nature
     let win = { r: rules[i], ...first };
     if (isFolderRule(rules[i])) {
       let j = i + 1;
