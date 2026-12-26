@@ -1940,8 +1940,8 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Model[VO]', 'Model[Response]', 'Model[ResponseBody]'],
-    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Model[VO], Model[Response] and Model[ResponseBody] file (a name ending in VO, Response or ResponseBody) in any other folder. Files that another list\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Model[Request]', 'Model[RequestBody]', 'Model[VO]', 'Model[Response]', 'Model[ResponseBody]'],
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Model[Request], Model[RequestBody], Model[VO], Model[Response] and Model[ResponseBody] file (a name ending in Request, RequestDetail, RequestBody, VO, Response or ResponseBody) in any other folder. Files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
