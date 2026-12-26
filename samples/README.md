@@ -47,7 +47,7 @@ How the demo is wired: the Endpoint holds a `CustomerPortfolioApi portfolioApi` 
 
 Also try:
 - Clear the Controller File: the Controller column says *not pulled*, the API column still fills.
-- `enterprise-app`: the usual Enterprise folders (`api`, `api/validator`, `config`, `constants`, `dao`, `data/mapper`, `domain`, `domain/repo`, `integration`, `model`, `processing`, `service`, `utils`, `vo`, and a MyBatis mapper under `resources/mapper`). Pull it in **Repository** and open **Results**: **Endpoints 4** (API File 1, Controller 0, Validator 1, Model 2) and **Components 17** (Processing 1, Service 2, DAO 3, Domain 2, Integration 2, Config 1, Constants 5, Util 1).
+- `enterprise-app`: the usual Enterprise folders (`api`, `api/validator`, `config`, `constants`, `dao`, `data/mapper`, `domain/entity`, `domain/repo`, `integration`, `model`, `processing`, `service`, `utils`, `vo`, and a MyBatis mapper under `resources/mapper`). Pull it in **Repository** and open **Results**: **Endpoints 4** (API File 1, Controller 0, Validator 1, Model 2) and **Components 17** (Processing 1, Service 2, DAO 3, Domain 2, Integration 2, Config 1, Constants 5, Util 1).
 - `enterprise-services`, Path `src/main/java/com/example/enterprise`, File `AccountBalanceResource` in the Endpoint box (APIController files cleared), API `/accounts/123-456/balance`: a JAX-RS example.
 - File `Missing` gives *File not found* in that pane; the password `wrong` gives *Bitbucket rejected the login*.
 
