@@ -101,6 +101,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
 | DAO | any other `.java` file under a folder `dao`, at any depth: `dao/TranHelper.java` |
 | Entity[NA] | any other `.java` file under a folder `entity` or `entities`, at any depth: `entity/TranDtl.java` |
+| Utils[NA] | any other `.java` file under a folder `util` or `utils`, at any depth: `util/Tran.java` |
 | *Folder*[NA] | any other `.java` file: the name of the folder it is in, first letter upper case, the rest lower case, and `[NA]`: `data/mapper/X.java` is Mapper[NA], `service/impl/Helper.java` Impl[NA], `api/v1/X.java` V1[NA] |
 | Others | every other file: not `.java` (`.xml`, `.yml`, `pom.xml`, …), or a `.java` file in no folder |
 

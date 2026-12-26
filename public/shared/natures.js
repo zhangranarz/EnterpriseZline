@@ -50,6 +50,8 @@ const DEFAULT = [
   'DAO=dao/**/*.java',
   '# Any other .java file under a folder entity or entities (any depth): Entity[NA]',
   'Entity[NA]=entity/**/*.java, entities/**/*.java',
+  '# Any other .java file under a folder util or utils (any depth): Utils[NA]',
+  'Utils[NA]=util/**/*.java, utils/**/*.java',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA])',
   '{Folder}[NA]=*.java',
 ].join('\n');
