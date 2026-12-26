@@ -516,7 +516,7 @@ function showNatures() {
   const { names, bad } = Natures.parseRules($('natures').value);
   $('natures-note').textContent = `${names.length} nature${names.length === 1 ? '' : 's'}: ${names.join(', ')}. ` +
     (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
-    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. The first line that fits wins, except that of folder rules next to each other the folder nearest the file wins, and a file in a subfolder with no rule is matched by its name first (a/**/*.java: not for a); a nature can have several lines. Upper or lower case does not matter, but an ending written with a capital (*Base.java) must start a word: Database.java does not fit. A file that no rule fits is Others. Empty: the usual rules.';
+    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes; {Folder} in a nature is the file\'s folder (mapper: Mapper). The first line that fits wins, except that of folder rules next to each other the folder nearest the file wins, and a file in a subfolder with no rule is matched by its name first (a/**/*.java: not for a); a nature can have several lines. Upper or lower case does not matter, but an ending written with a capital (*Base.java) must start a word: Database.java does not fit. A file that no rule fits is Others. Empty: the usual rules.';
 }
 $('natures').value = store.get('natures') || Natures.DEFAULT;
 showNatures();
@@ -2104,7 +2104,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[Response]'], processing: ['Command'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[Base]', 'Repo'], integration: ['Integration[NA]', 'Generator', 'Processor', 'Config', 'Model[Response]'], config: ['Config', 'Resolver'], constants: ['Constants'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[Response]'], processing: ['Command'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[Base]', 'Repo'], integration: ['Integration[NA]', 'Generator', 'Processor', 'Config', 'Model[Response]'], config: ['Config', 'Resolver'], constants: ['Constants[NA]'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
@@ -2145,11 +2145,13 @@ function drawNatureFilter(scan, matching) {
   for (const p of matching) { const n = (natureOfFile(scan, p) || {}).name || ''; counts.set(n, (counts.get(n) || 0) + 1); }
   const toCheck = matching.filter(p => missedBy(scan, p)).length;
   if (natureFilter != null && !counts.has(natureFilter) && !(natureFilter === CHECK && toCheck)) natureFilter = null;
-  const order = [...new Set(natureRules().map(r => r.name))];
-  const keys = [...counts.keys()].sort((a, b) => (a ? order.indexOf(a) : 1e9) - (b ? order.indexOf(b) : 1e9));
+  // In the order of the rules; those of one {Folder} rule (Mapper[NA], Impl[NA], …) by name.
+  const rules = natureRules();
+  const rank = k => (k ? rules.findIndex(r => Natures.gives(r, k)) : 1e9);
+  const keys = [...counts.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
   $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
-    keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().filter(r => r.name === k).flatMap(r => r.patterns.map(p => p.text)).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
+    keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${rules.filter(r => Natures.gives(r, k)).flatMap(r => r.patterns.map(p => p.text)).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
     (toCheck ? button(CHECK, `Check ${toCheck}`, 'Named like the files of a list of this tab (by its nature), but not in that list: its folder is not in the list\'s folder box', 'nature-check') : '');
   $('repo-nature').hidden = !matching.length;
 }

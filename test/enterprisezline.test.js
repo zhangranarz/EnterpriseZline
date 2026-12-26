@@ -1199,36 +1199,33 @@ test('Processor Logic: conditions, else, switch, loops, catches and calls', () =
   assert.deepStrictEqual(l.rules.map(r => [r.line, r.full]), [[5, 'For each of x.items(), if i.isBad() → throws B: "b"']]);
 });
 
-test('File natures: by name and folders, the first rule that fits, rules the user writes', () => {
+test('File natures: by the end of the file name, else the folder with [NA]; rules the user writes', () => {
   const N = require('../public/shared/natures');
   const { rules } = N.parseRules('');
   const of = p => (N.natureOf(p, rules) || { name: 'Others' }).name;
   const J = 'src/main/java/com/a/';
-  assert.deepStrictEqual([
-    'api/PaymentController.java', 'api/PaymentApi.java', 'api/PaymentHelper.java', 'api/validator/AmountValidator.java', 'api/validator/Rules.java',
-    'config/WebConfig.java', 'config/TenantResolver.java', 'config/Beans.java', 'constants/OrderConstants.java', 'constants/sub/OrderStatus.java', 'dao/OrderDao.java', 'dao/Helper.java', 'dao/impl/OrderDAOImpl.java', 'dao/impl/OrderDAO.java',
-    'data/mapper/OrderMapper.java', 'data/mapper/X.java', 'data/Other.java', 'domain/entity/OrderDetail.java', 'domain/entity/OrderFeature.java', 'domain/entity/OrderGroup.java',
-    'domain/entity/OrderDetails.java', 'domain/entity/OrderBase.java', 'domain/repo/OrderRepo.java', 'domain/repo/X.java', 'domain/dao/OrderDAO.java', 'domain/dao/X.java',
-    'domain/vo/OrderVO.java', 'domain/vo/X.java', 'integration/PayClient.java', 'integration/sub/PayGateway.java', 'integration/IdGenerator.java', 'integration/sub/ClientConfig.java',
-    'integration/sub/PayProcessor.java', 'integration/PayResponse.java',
-    'model/PayRequest.java', 'model/PayRequestBody.java', 'model/PayRequestDetail.java', 'model/PayInfo.java', 'model/PayVO.java', 'model/PayDetails.java', 'model/Pay.java',
-    'processing/SubmitCommand.java', 'processing/Helper.java', 'service/OrderService.java', 'service/impl/OrderServiceImpl.java', 'service/impl/Helper.java', 'service/Helper.java',
-    'utils/MoneyUtils.java', 'utils/EventPublisher.java', 'utils/X.java', 'vo/OrderVO.java', 'vo/Order.java', 'service/JobRunner.java', 'AppBootApplication.java',
-    'web/OrderController.java', 'web/PayRequestDetail.java', 'web/OrderDetail.java', 'web/OrderBase.java', 'web/IdGenerator.java', 'web/OrderServiceImpl.java', 'config/WebController.java',
-    'api/pay/service/PayService.java', 'api/pay/dao/PayDAO.java', 'config/model/AppRequest.java', 'service/model/PayRequest.java', 'web/Database.java', 'web/Shapi.java', 'web/Audit.java',
-    'service/PayServiceImpl.java', 'dao/PayDaoImpl.java', 'model/PayResponse.java', 'dto/PayDto.java', 'constant/AppConstants.java', 'client/PayClient.java', 'gateway/IdGenerator.java', 'web/OrderDao.java',
-    'service/helper/OrderDAO.java', 'service/helper/OrderHelper.java', 'processing/mapper/OrderMapper.java', 'service/OrderController.java', 'api/v1/PayService.java', 'integration/sub/PayService.java',
-  ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)).concat(of('src/main/resources/mapper/OrderDao.xml'), of('src/test/java/com/a/service/PayService.java')), [
-    'Controller', 'Api', 'Api[NA]', 'Validator', 'Validator[NA]', 'Config', 'Resolver', 'Config[NA]', 'Constants', 'Constants[NA]', 'DAO', 'DAO[NA]', 'DAOImpl', 'DAOImpl[NA]',
-    'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Entity[Base]', 'Repo', 'Repo[NA]', 'DAO', 'DAO[NA]',
-    'Model[VO]', 'Model[NA]', 'Integration[NA]', 'Integration[NA]', 'Generator', 'Config', 'Processor', 'Model[Response]',
-    'Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[NA]',
-    'Command', 'Command[NA]', 'Service', 'ServiceImpl', 'ServiceImpl[NA]', 'Service[NA]', 'Utils', 'Publisher', 'Utils[NA]', 'Model[VO]', 'Model[NA]', 'Runner', 'Boot',
-    'Controller', 'Model[RequestDetail]', 'Entity[Detail]', 'Entity[Base]', 'Generator', 'ServiceImpl', 'Config[NA]',
-    'Service', 'DAO', 'Model[Request]', 'Model[Request]', 'Others', 'Others', 'Others',
-    'ServiceImpl', 'DAOImpl', 'Model[Response]', 'Model[NA]', 'Constants', 'Integration[NA]', 'Generator', 'DAO',
-    'DAO', 'Service[NA]', 'Mapper', 'Service[NA]', 'Service', 'Integration[NA]',
-    'Test', 'Others', 'Others', 'Mapper[XML]', 'Test']);
+  const cases = [
+    ['api/PaymentController.java', 'Controller'], ['api/PaymentApi.java', 'Api'], ['api/PaymentHelper.java', 'Api[NA]'], ['api/validator/AmountValidator.java', 'Validator'],
+    ['config/WebConfig.java', 'Config'], ['config/TenantResolver.java', 'Resolver'], ['config/Beans.java', 'Config[NA]'], ['constants/OrderConstants.java', 'Constants[NA]'],
+    ['dao/impl/OrderDAOImpl.java', 'DAOImpl'], ['dao/OrderDao.java', 'DAO'], ['data/mapper/OrderMapper.java', 'Mapper'], ['data/mapper/X.java', 'Mapper[NA]'], ['data/Other.java', 'Data[NA]'],
+    ['web/PayRequestDetail.java', 'Model[Request]'], ['domain/entity/OrderDetail.java', 'Entity[Detail]'], ['x/OrderFeature.java', 'Entity[Feature]'], ['x/OrderGroup.java', 'Entity[Group]'],
+    ['x/OrderBase.java', 'Entity[Base]'], ['domain/repo/OrderRepo.java', 'Repo'], ['domain/repo/X.java', 'Repo[NA]'], ['model/PayRequest.java', 'Model[Request]'],
+    ['model/PayRequestBody.java', 'Model[RequestBody]'], ['model/PayInfo.java', 'Model[Info]'], ['vo/OrderVo.java', 'Model[VO]'], ['web/OrderDetails.java', 'Model[Details]'],
+    ['processing/SubmitCommand.java', 'Command'], ['processing/Helper.java', 'Processing[NA]'], ['service/impl/OrderServiceImpl.java', 'ServiceImpl'], ['service/impl/Helper.java', 'Impl[NA]'],
+    ['service/OrderService.java', 'Service'], ['utils/MoneyUtils.java', 'Utils'], ['utils/EventPublisher.java', 'Publisher'], ['utils/X.java', 'Utils[NA]'],
+    ['integration/IdGenerator.java', 'Generator'], ['integration/sub/PayProcessor.java', 'Processor'], ['integration/PayResponse.java', 'Model[Response]'], ['integration/PayClient.java', 'Integration[NA]'],
+    ['vo/Order.java', 'Vo[NA]'], ['api/v1/X.java', 'V1[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
+    ['web/Database.java', 'Web[NA]'], ['web/Audit.java', 'Web[NA]'], ['service/JobRunner.java', 'Runner'], ['AppBootApplication.java', 'Boot'],
+  ];
+  assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));
+  assert.deepStrictEqual(['src/test/java/com/a/service/OrderServiceTest.java', 'src/test/java/com/a/service/PayService.java', 'pom.xml', 'Root.java', 'src/main/resources/mapper/OrderDao.xml'].map(of),
+    ['Test', 'Test', 'Others', 'Others', 'Others']);
+  const folder = rules.find(r => r.name === '{Folder}[NA]');
+  assert.deepStrictEqual([N.gives(folder, 'Mapper[NA]'), N.gives(folder, 'V1[NA]'), N.gives(folder, 'Others'), N.gives(folder, 'Mapper')], [true, true, false, false]);
+  // Folder rules the user writes: the nearest folder wins, a subfolder with no rule goes by file name first, a/**/*.java keeps its subfolders.
+  const own = N.parseRules('Api[NA]=api/*.java\nService=service/*Service.java\nService[NA]=service/*.java\nInt[NA]=integration/**/*.java\nDAO=*DAO.java').rules;
+  assert.deepStrictEqual(['x/api/pay/service/PayService.java', 'x/service/helper/OrderDAO.java', 'x/service/OrderDAO.java', 'x/integration/sub/OrderDAO.java'].map(p => N.natureOf(p, own).name),
+    ['Service', 'DAO', 'Service[NA]', 'Int[NA]']);
   const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
   assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.names, mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java', 'Processor:*Step.java'], ['Orchestrator', 'Processor'], ['not a rule']]);
   assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java' });

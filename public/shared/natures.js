@@ -6,58 +6,12 @@
 // One rule a line, the first that fits wins (top to bottom; a nature can have several lines, each checked in its place): Nature=pattern, pattern. A file that no rule fits is Others. A pattern without / is a file name (* for any
 // characters); with /, folders in a row and then a file name: routes/*.xml is an .xml file anywhere under a folder routes.
 // a/**/*.java: the same, but a subfolder of a with no rule of its own is not looked at by file name first (see natureOf).
+// {Folder} in a nature's name: the name of the file's own folder, first letter upper case, the rest lower case.
 const DEFAULT = [
   'Test=src/test/*, *Test.java, *Tests.java, *IT.java',
   'Runner=*Runner.java',
   'Boot=*BootApplication.java',
-  '# Folder rules: of these, the folder nearest the file wins (com/x/api/pay/service/A.java is by service)',
-  'Validator=api/validator/*Validator.java',
-  'Validator[NA]=api/validator/*.java',
-  'Controller=api/*Controller.java',
-  'Api=api/*Api.java',
-  'Api[NA]=api/*.java',
-  'Config=config/*Config.java',
-  'Resolver=config/*Resolver.java',
-  'Config[NA]=config/*.java',
-  'Constants=constants/*Constants.java, constant/*Constants.java',
-  'Constants[NA]=constants/*.java, constant/*.java',
-  'DAOImpl=dao/impl/*DAOImpl.java, dao/*DAOImpl.java',
-  'DAOImpl[NA]=dao/impl/*.java',
-  'DAO=dao/*DAO.java',
-  'DAO[NA]=dao/*.java',
-  'Mapper=data/mapper/*Mapper.java',
-  'Mapper[NA]=data/mapper/*.java',
-  'Mapper[XML]=mapper/*.xml',
-  'Entity[Detail]=domain/entity/*Detail.java',
-  'Entity[Feature]=domain/entity/*Feature.java',
-  'Entity[Group]=domain/entity/*Group.java',
-  'Entity[Base]=domain/entity/*Base.java',
-  'Entity[NA]=domain/entity/*.java',
-  'Repo=domain/repo/*Repo.java',
-  'Repo[NA]=domain/repo/*.java',
-  'Generator=integration/*Generator.java, client/*Generator.java, clients/*Generator.java, gateway/*Generator.java',
-  'Config=integration/*Config.java, client/*Config.java, clients/*Config.java, gateway/*Config.java',
-  'Processor=integration/*Processor.java, client/*Processor.java, clients/*Processor.java, gateway/*Processor.java',
-  'Model[Response]=integration/*Response.java, client/*Response.java, clients/*Response.java, gateway/*Response.java',
-  'Integration[NA]=integration/**/*.java, client/**/*.java, clients/**/*.java, gateway/**/*.java',
-  'Model[Request]=model/*Request.java, dto/*Request.java',
-  'Model[RequestBody]=model/*RequestBody.java, dto/*RequestBody.java',
-  'Model[RequestDetail]=model/*RequestDetail.java, dto/*RequestDetail.java',
-  'Model[Info]=model/*Info.java, dto/*Info.java',
-  'Model[VO]=model/*VO.java, vo/*VO.java, dto/*VO.java',
-  'Model[Details]=model/*Details.java, dto/*Details.java',
-  'Model[Response]=model/*Response.java, vo/*Response.java, dto/*Response.java',
-  'Model[NA]=model/*.java, vo/*.java, dto/*.java',
-  'Command=processing/*Command.java',
-  'Command[NA]=processing/*.java',
-  'ServiceImpl=service/impl/*ServiceImpl.java, service/*ServiceImpl.java',
-  'ServiceImpl[NA]=service/impl/*.java',
-  'Service=service/*Service.java',
-  'Service[NA]=service/*.java',
-  'Utils=utils/*Utils.java',
-  'Publisher=utils/*Publisher.java',
-  'Utils[NA]=utils/*.java',
-  '# Any other folder: by the end of the file name (RequestDetail before Detail; ServiceImpl before Service)',
+  '# By the end of the file name, in any folder (RequestDetail before Detail, ServiceImpl before Service)',
   'Controller=*Controller.java',
   'Api=*Api.java',
   'Validator=*Validator.java',
@@ -66,7 +20,7 @@ const DEFAULT = [
   'DAOImpl=*DAOImpl.java',
   'DAO=*DAO.java',
   'Mapper=*Mapper.java',
-  'Model[RequestDetail]=*RequestDetail.java',
+  'Model[Request]=*RequestDetail.java',
   'Entity[Detail]=*Detail.java',
   'Entity[Feature]=*Feature.java',
   'Entity[Group]=*Group.java',
@@ -85,6 +39,8 @@ const DEFAULT = [
   'Generator=*Generator.java',
   'Processor=*Processor.java',
   'Model[Response]=*Response.java',
+  '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA])',
+  '{Folder}[NA]=*.java',
 ].join('\n');
 
 const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
@@ -143,8 +99,22 @@ function parseRules(text) {
 // When that is only a folder's "any file" rule ([NA]) and the file is in a subfolder with no rule of its own
 // (service/helper/OrderDAO.java), the file name rules after the folder rules come first: DAO; [NA] when none fits.
 const isFolderRule = r => r.patterns.every(p => p.dirs > 0);
+// {Folder} in a rule's name: the file's own folder (mapper -> Mapper); null for a file with no folder.
+const folderOf = path => { const parts = String(path).split('/'); return parts.length > 1 ? parts[parts.length - 2] : ''; };
+const nameOf = (r, path) => {
+  if (!r.name.includes('{Folder}')) return r.name;
+  const f = folderOf(path);
+  return f ? r.name.split('{Folder}').join(f[0].toUpperCase() + f.slice(1).toLowerCase()) : null;
+};
+// Whether a rule gives that name (a {Folder} rule gives Mapper[NA], Impl[NA], …).
+function gives(r, name) {
+  if (!r.name.includes('{Folder}')) return r.name === name;
+  const rx = new RegExp(`^${r.name.split('{Folder}').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[A-Z0-9][^/]*')}$`);
+  return rx.test(name);
+}
 function natureOf(path, rules) {
   const fit = r => {
+    if (nameOf(r, path) == null) return null;
     let best = null;
     for (const p of r.patterns) { const d = p.depth(path); if (d >= 0 && (!best || d > best.d)) best = { d, p }; }
     return best;
@@ -163,16 +133,16 @@ function natureOf(path, rules) {
       if (win.p.wild && parent > win.d) {
         for (; j < rules.length; j++) {
           const p = rules[j].patterns.find(x => !x.dirs && x.depth(path) >= 0);
-          if (p) return { name: rules[j].name, pattern: p.text };
+          if (p && nameOf(rules[j], path) != null) return { name: nameOf(rules[j], path), pattern: p.text };
         }
       }
     }
-    return { name: win.r.name, pattern: win.p.text };
+    return { name: nameOf(win.r, path), pattern: win.p.text };
   }
   return null;
 }
 
-const api = { DEFAULT, parseRules, natureOf };
+const api = { DEFAULT, parseRules, natureOf, gives };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZNatures = api;
 })();
