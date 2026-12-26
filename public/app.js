@@ -519,12 +519,29 @@ function showNatures() {
     (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
     'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes; {Folder} in a nature is the file\'s folder (mapper: Mapper). The first line that fits wins, except that of folder rules next to each other the folder nearest the file wins, and a file in a subfolder with no rule is matched by its name first (a/**/*.java: not for a); a nature can have several lines. Upper or lower case does not matter, but an ending written with a capital (*Base.java) must start a word: Database.java does not fit. A file that no rule fits is Others. Empty: the usual rules.';
 }
+// Saved rules that are only an older copy of the usual rules: the current ones from now on (said once, in Settings).
+let naturesUpgraded = false;
+if (store.get('natures') && Natures.isOldDefault(store.get('natures'))) { store.set('natures', ''); naturesUpgraded = true; }
+// Rules of this browser's own: how they differ from the usual ones, with Restore next to it.
+function showNaturesWarn() {
+  const own = store.get('natures');
+  const missing = own ? Natures.missingDefaults(own) : [];
+  const text = own
+    ? `You use your own rules, saved in this browser, not the usual ones${missing.length ? `: ${missing.length} rule line${missing.length === 1 ? '' : 's'} of the usual rules ${missing.length === 1 ? 'is' : 'are'} not in yours (${missing.slice(0, 3).join(' · ')}${missing.length > 3 ? ' · …' : ''})` : ''}. Click Restore the usual rules to use them.`
+    : naturesUpgraded ? 'Your saved rules were an older copy of the usual rules: the current usual rules are used now.' : '';
+  $('natures-warn').textContent = text;
+  $('natures-warn').className = 'note' + (own ? ' error' : '');
+  $('natures-warn').hidden = !text;
+}
 $('natures').value = store.get('natures') || Natures.DEFAULT;
 showNatures();
+showNaturesWarn();
 const saveNatures = () => {
   const text = $('natures').value.trim();
   store.set('natures', text === Natures.DEFAULT ? '' : text);
+  naturesUpgraded = false;
   showNatures();
+  showNaturesWarn();
   if (repoScan) drawRepoTree();
 };
 $('natures').addEventListener('input', saveNatures);
@@ -2160,7 +2177,8 @@ function drawNatureFilter(scan, matching) {
   const famRank = k => (k ? first.get(family(k)) : 1e9);
   const keys = [...counts.keys()].sort((a, b) => famRank(a) - famRank(b) || family(a).localeCompare(family(b)) || rank(a) - rank(b) || a.localeCompare(b));
   const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
-  $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
+  const ownRules = store.get('natures') ? ' <span class="note" title="Settings › File natures has rules of this browser\'s own, not the usual ones">(your own rules)</span>' : '';
+  $('repo-nature').innerHTML = `<span>Nature${ownRules}:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
     keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${rules.filter(r => Natures.gives(r, k)).flatMap(r => r.patterns.map(p => p.text)).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
     (toCheck ? button(CHECK, `Check ${toCheck}`, 'Named like the files of a list of this tab (by its nature), but not in that list: its folder is not in the list\'s folder box', 'nature-check') : '');
   $('repo-nature').hidden = !matching.length;

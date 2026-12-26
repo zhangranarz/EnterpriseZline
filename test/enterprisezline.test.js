@@ -1250,6 +1250,18 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
   assert.strictEqual(N.natureOf('a/PayStep.java', mine.rules).name, 'Processor');
 });
 
+test('File natures: saved rules that are an older copy of the usual rules, and what own rules miss', () => {
+  const N = require('../public/shared/natures');
+  // When DEFAULT changes: add the old DEFAULT_HASH to OLD_DEFAULTS and set DEFAULT_HASH to N.hashOf(N.DEFAULT).
+  assert.strictEqual(N.hashOf(N.DEFAULT), N.DEFAULT_HASH, 'DEFAULT changed: move its old hash into OLD_DEFAULTS');
+  assert.strictEqual(N.hashOf(N.DEFAULT.replace(/\n/g, '\r\n') + '\n'), N.DEFAULT_HASH);  // line ends and spaces alike
+  assert.strictEqual(N.isOldDefault(N.DEFAULT), false);
+  assert.strictEqual(N.isOldDefault('DAO=*DAO.java'), false);
+  assert.deepStrictEqual(N.missingDefaults(N.DEFAULT), []);
+  const rules = N.DEFAULT.split('\n').filter(l => l && !l.startsWith('#'));
+  assert.deepStrictEqual(N.missingDefaults('# mine\nDAO = *DAO.java\nMine=*Mine.java'), rules.filter(l => l !== 'DAO=*DAO.java'));
+});
+
 test('Processor Logic: the method the route names, else process()', () => {
   const src = `/** Handles the payment steps. */
 public class PayProcessor extends BaseProcessor {

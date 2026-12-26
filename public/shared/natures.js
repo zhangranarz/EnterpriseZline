@@ -100,6 +100,28 @@ const DEFAULT = [
   '{Folder}[NA]=*.java',
 ].join('\n');
 
+// Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
+// (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
+const DEFAULT_HASH = '02b9d447';
+const OLD_DEFAULTS = new Set([
+  '9fbfa5f7', 'ce0f87c9', '30d05896', 'c2c8a7d1', '29720283', 'bd63ddca', 'f4f573e2', '6a32a741',
+  '0b1c219a', '5bec8c4c', '693bf211', '6763ccbc', '1c843f98', '8a69816d', '05ded430', 'c1e1a993',
+  '141ab1c5', 'cbef18c8', '5725d821', '952662ec', 'c473f44d', 'a99d3fa2', 'a062faf9', 'c5c79830',
+  'ffa11679',
+]);
+// FNV-1a of the text (line ends as \n, trimmed), as 8 hex digits.
+function hashOf(text) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(String(text || '').replace(/\r\n/g, '\n').trim())) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+const isOldDefault = text => OLD_DEFAULTS.has(hashOf(text));
+// The rule lines of the usual rules that a text does not have (comments left out): what saved rules miss.
+const missingDefaults = text => {
+  const have = new Set(String(text || '').split(/\r?\n/).map(l => l.trim().replace(/\s*=\s*/, '=')));
+  return DEFAULT.split('\n').filter(l => l && !l.startsWith('#') && !have.has(l));
+};
+
 const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
 
 // A file name pattern as a test. Upper or lower case alike, except that an ending written with a capital first
@@ -207,7 +229,7 @@ function natureOf(path, rules) {
   return null;
 }
 
-const api = { DEFAULT, parseRules, natureOf, gives };
+const api = { DEFAULT, DEFAULT_HASH, parseRules, natureOf, gives, hashOf, isOldDefault, missingDefaults };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZNatures = api;
 })();
