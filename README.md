@@ -100,9 +100,9 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | DAOImpl, Utils, DAO (under `dao`) | under a folder `dao`, at any depth: ending in `DAOImpl`, then `Utils`/`Util` (`DaoUtil.java` is Utils); then **DAO** for a name with `DAO` starting a word in it (`TranDAOBase.java`, `TranDaoBase.java`), before the endings below |
 | Controller, Api, Validator, Config, Resolver | ending in `Controller`, `Api`, `Validator`, `Config`, `Resolver` |
 | DAOImpl, DAO, Mapper | ending in `DAOImpl`, `DAO`, `Mapper` |
-| Model[Request] | ending in `RequestDetail` (checked before `Detail`) or `Request` |
+| Model[Request] | ending in `RequestDetail` (checked before `Detail`), `Request` or `Req` (`PayReq.java`, not `Prereq.java`) |
 | Entity[Detail], Entity[Feature], Entity[Group], Entity[Base], Repo | ending in `Detail`, `Feature`, `Group`, `Base`, `Repo` |
-| Model[RequestBody], Model[ResponseBody], Model[Info], Model[VO], Model[Details], Model[Response] | ending in `RequestBody`, `ResponseBody`, `Info`, `VO`, `Details`, `Response` |
+| Model[RequestBody], Model[ResponseBody], Model[Info], Model[VO], Model[Details], Model[Response] | ending in `RequestBody`, `ResponseBody`, `Info`, `VO`, `Details`, `Response` or `Res` (Model[Response]: `PayRes.java`, not `Pres.java`) |
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
 | Utils, Publisher, Generator, Processor, Exception, Setup, Handler | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler` |
 | Entity[NA], Model[NA], Constants, Integration, Repo, Config | ending in `Entity`; `Dto` or `Enum`; `Constants`; `Client`; `Repository`; `Properties` |
@@ -135,7 +135,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | List | Folders to start with | Columns |
 |---|---|---|
 | Endpoints › Validator | `api/validator, validator, validators` | as Processing |
-| Endpoints › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields. Also every **Model[Request]**, **Model[RequestBody]**, **Model[VO]**, **Model[Response]** and **Model[ResponseBody]** file (a name ending in `Request`, `RequestDetail`, `RequestBody`, `VO`, `Response` or `ResponseBody`) in any other folder, e.g. `reqresvo/ReqsVO.java`, with a note *N file(s) in other folders, by their nature (Model[Request], …)*; a file that another list's folders pick is left out here |
+| Endpoints › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields. Also every **Model[Request]**, **Model[RequestBody]**, **Model[VO]**, **Model[Response]** and **Model[ResponseBody]** file (a name ending in `Request`, `RequestDetail`, `Req`, `RequestBody`, `VO`, `Response`, `Res` or `ResponseBody`) in any other folder, e.g. `reqresvo/ReqsVO.java`, with a note *N file(s) in other folders, by their nature (Model[Request], …)*; a file that another list's folders pick is left out here |
 | Components › Processing | `processing` | Class, Type (interface, `@Component`, `@Service`, extends, implements), Methods (the public ones), Uses (fields that are `@Autowired`, `@Inject`, `@Resource` or `final`, and constructor parameters), Java file (linked to the class line), File path. Also every **Command** and **Processor** file (a name ending in `Command` or `Processor`) in any other folder, e.g. `workflow/OrderSubmitCommand.java` |
 | Components › Service | `service, services` | as Processing |
 | Components › DAO | `dao, data/mapper, mapper, repository` (`.java` and `.xml`) | Name, Type (`@Mapper`, `@Repository`, `extends JpaRepository<…>`, or *MyBatis XML*), Methods / SQL ids (an XML mapper's `<select>`, `<insert>`, `<update>`, `<delete>` ids, linked to their line), Tables (after FROM, JOIN, INTO, UPDATE, also in `@Select("…")`; a Spring Data repository's entity). Also every **DAO** and **Mapper** file (a name ending in `DAO`, `Dao` or `Mapper`) in any other folder, e.g. `parse/RequestDAO.java` |

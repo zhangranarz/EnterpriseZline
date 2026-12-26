@@ -40,7 +40,7 @@ const DEFAULT = [
   'Entity[Group]=*Group.java',
   'Entity[Base]=*Base.java',
   'Repo=*Repo.java',
-  'Model[Request]=*Request.java',
+  'Model[Request]=*Request.java, *Req.java',
   'Model[RequestBody]=*RequestBody.java',
   'Model[ResponseBody]=*ResponseBody.java',
   'Model[Info]=*Info.java',
@@ -54,7 +54,7 @@ const DEFAULT = [
   'Publisher=*Publisher.java',
   'Generator=*Generator.java',
   'Processor=*Processor.java',
-  'Model[Response]=*Response.java',
+  'Model[Response]=*Response.java, *Res.java',
   'Exception=*Exception.java',
   'Setup=*Setup.java',
   'Handler=*Handler.java',
@@ -103,8 +103,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '0670271e';
+const DEFAULT_HASH = 'ce7859de';
 const OLD_DEFAULTS = new Set([
+  '0670271e',
   '02b9d447',
   '9fbfa5f7', 'ce0f87c9', '30d05896', 'c2c8a7d1', '29720283', 'bd63ddca', 'f4f573e2', '6a32a741',
   '0b1c219a', '5bec8c4c', '693bf211', '6763ccbc', '1c843f98', '8a69816d', '05ded430', 'c1e1a993',
