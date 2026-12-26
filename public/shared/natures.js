@@ -57,6 +57,8 @@ const DEFAULT = [
   'Config=*Properties.java',
   '# Any other .java file under a folder vo (any depth): Model[VO]',
   'Model[VO]=vo/**/*.java',
+  '# Any other .java file under a folder model (any depth, also its subfolders): Model[NA]',
+  'Model[NA]=model/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
   'DAO=dao/**/*.java',
   '# Any other .java file under a folder entity or entities (any depth): Entity[NA]',

@@ -101,6 +101,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Utils, Publisher, Generator, Processor, Exception, Setup | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup` |
 | Entity[NA], Model[NA], Constants, Integration, Repo, Config | ending in `Entity`; `Dto` or `Enum`; `Constants`; `Client`; `Repository`; `Properties` |
 | Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
+| Model[NA] | any other `.java` file under a folder `model`, also in its subfolders: `model/payment/Card.java` (a nearer folder with its own rule wins: `model/vo/Card.java` is Model[VO]) |
 | DAO | any other `.java` file under a folder `dao`, at any depth: `dao/TranHelper.java` |
 | Entity[NA] | any other `.java` file under a folder `entity` or `entities`, at any depth: `entity/TranDtl.java` |
 | Utils[NA] | any other `.java` file under a folder `util` or `utils`, at any depth: `util/Tran.java` |
