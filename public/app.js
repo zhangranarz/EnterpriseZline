@@ -2150,10 +2150,15 @@ function drawNatureFilter(scan, matching) {
   for (const p of matching) { const n = (natureOfFile(scan, p) || {}).name || ''; counts.set(n, (counts.get(n) || 0) + 1); }
   const toCheck = matching.filter(p => missedBy(scan, p)).length;
   if (natureFilter != null && !counts.has(natureFilter) && !(natureFilter === CHECK && toCheck)) natureFilter = null;
-  // In the order of the rules; those of one {Folder} rule (Mapper[NA], Impl[NA], …) by name.
+  // In the order of the rules, each family together (Model[Request], Model[VO], … Model[NA]; Entity[…]), at the place
+  // of its first; those of one {Folder} rule (Mapper[NA], Impl[NA], …) by name. Others last.
   const rules = natureRules();
   const rank = k => (k ? rules.findIndex(r => Natures.gives(r, k)) : 1e9);
-  const keys = [...counts.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const family = k => k.replace(/\[.*$/, '').toLowerCase();
+  const first = new Map();
+  for (const k of counts.keys()) if (k) first.set(family(k), Math.min(first.has(family(k)) ? first.get(family(k)) : 1e9, rank(k)));
+  const famRank = k => (k ? first.get(family(k)) : 1e9);
+  const keys = [...counts.keys()].sort((a, b) => famRank(a) - famRank(b) || family(a).localeCompare(family(b)) || rank(a) - rank(b) || a.localeCompare(b));
   const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
   $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
     keys.map(k => button(k, `${k || 'Others'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${rules.filter(r => Natures.gives(r, k)).flatMap(r => r.patterns.map(p => p.text)).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
