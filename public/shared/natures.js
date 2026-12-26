@@ -38,6 +38,7 @@ const DEFAULT = [
   'ServiceImpl=*ServiceImpl.java',
   'Service=*Service.java',
   'Utils=*Utils.java',
+  'Utils=*Util.java',
   'Publisher=*Publisher.java',
   'Generator=*Generator.java',
   'Processor=*Processor.java',
