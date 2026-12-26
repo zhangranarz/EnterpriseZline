@@ -164,7 +164,7 @@
     }[c.scope] || `The API path has /${(c.code || '').toLowerCase()}/. Find Endpoint or Pull shows whether the code is for ${country} only.`;
   }
 
-  const api = { DEFAULT, nameOf, parseCodes, inApi, ofPath, ofMatch, ofFolder, ofEndpoint, ofFile, fileRank, folderRank, plainWord, pickFiles, label, meaning };
+  const api = { DEFAULT, nameOf, parseCodes, inApi, ofPath, ofMatch, folderCode, ofFolder, ofEndpoint, ofFile, fileRank, folderRank, plainWord, pickFiles, label, meaning };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZCountry = api;
 })();

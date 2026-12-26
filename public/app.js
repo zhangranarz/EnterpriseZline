@@ -507,6 +507,7 @@ $('countries').addEventListener('input', () => {
   apiFileList.draw();
   controllerFileList.draw();
   utilList.draw();
+  if (repoScan) drawRepoTree();
 });
 
 // ---- Settings › File natures: what a file is by its name (shared/natures.js), shown in Repository › Folders ----
@@ -1094,7 +1095,7 @@ async function listsIdle() {
 // The lists of the scan shown, as sheets for Export: as Copy gives them, but every row (no filter).
 function repoTables(scan) {
   return [
-    { name: 'Folders', about: 'Every file, with its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
+    { name: 'Folders', about: 'Every file, with its country (a folder named after one), its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
     { name: 'API File', about: 'The methods of the API files', rows: apiFileList.table() },
     { name: 'Controller', about: 'The methods of the Controller files, with their Command handler', rows: controllerFileList.table() },
     ...layerLists.filter(l => l.def.group === 'endpoints').map(l => ({ name: l.def.label, about: `Endpoints › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
@@ -2133,10 +2134,14 @@ const missedBy = (scan, path) => {
   // Its own list first: a Util is offered the Util list, a Controller the Controller list.
   return [...meant.filter(l => l.natures[0] === n.name), ...meant.filter(l => l.natures[0] !== n.name)];
 };
+// The folders named after a country (Settings › Countries) are left out of the path first: processor/vn/X.java is
+// Processor[NA], and the file gets a country tag of its own in Folders.
+const withoutCountry = path => { const parts = path.split('/'); const file = parts.pop(); return [...parts.filter(f => !Country.folderCode(f, countryCodes())), file].join('/'); };
 const natureOfFile = (scan, path) => {
-  if (!scan.natures || scan.natures.rules !== store.get('natures')) {
+  const key = `${store.get('natures')}\n${store.get('countries')}`;
+  if (!scan.natures || scan.natures.rules !== key) {
     const rules = natureRules();
-    scan.natures = { rules: store.get('natures'), of: new Map(scan.files.map(p => [p, Natures.natureOf(p, rules)])) };
+    scan.natures = { rules: key, of: new Map(scan.files.map(p => [p, Natures.natureOf(withoutCountry(p), rules)])) };
   }
   return scan.natures.of.get(path);
 };
@@ -2193,7 +2198,9 @@ function drawRepoTree() {
       const entry = meant && addEntry(f.path, n);
       const check = meant ? ` <span class="in-list missed" title="${esc(`Named like a ${n.name}, but not in the ${meant.map(l => l.label).join(' or ')} list: its folder is not in that list's folder box`)}">not in ${esc(meant.map(l => l.label).join(' or '))} list</span>` +
         (entry ? ` <button type="button" class="link add-to-list" data-list="${meant[0].key}" data-entry="${esc(entry)}" title="${esc(`Adds ${entry} to the folder box of ${meant[0].label} and reads that list again`)}">+ ${esc(meant[0].label)}: ${esc(entry)}</button>` : '') : '';
-      return `<li class="repo-file">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(f.path)}">${esc(f.name)}</a>` : esc(f.name)}${tag}${lists}${check}</li>`;
+      // In a folder named after a country (vn, sg, …): its code, as in the lists.
+      const country = folderTag(plainPath(f.path));
+      return `<li class="repo-file">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(f.path)}">${esc(f.name)}</a>` : esc(f.name)}${country ? ' ' + country : ''}${tag}${lists}${check}</li>`;
     });
     return dirs.join('') + files.join('');
   };
@@ -2249,11 +2256,12 @@ for (const id of ['af-folder', 'cf-folder', 'um-folder']) $(id).addEventListener
 // The files as a table (header first), with their nature: Copy (those shown) and Export (all).
 function folderTable(paths) {
   const scan = repoScan;
-  return [['File', 'Nature', 'In lists', 'Check', 'File path', 'Rule'],
+  return [['File', 'Country', 'Nature', 'In lists', 'Check', 'File path', 'Rule'],
     ...[...paths].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(p => {
       const n = natureOfFile(scan, p);
       const meant = missedBy(scan, p);
-      return [p.split('/').pop(), n ? n.name : 'Others', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
+      const c = Country.ofFolder(plainPath(p), countryCodes());
+      return [p.split('/').pop(), c ? c.code : '', n ? n.name : 'Others', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
     })];
 }
 // Copy: the files shown, with their nature.
