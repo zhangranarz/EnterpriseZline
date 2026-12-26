@@ -1230,8 +1230,13 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
   assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));
   assert.deepStrictEqual(['src/test/java/com/a/service/OrderServiceTest.java', 'src/test/java/com/a/service/PayService.java', 'pom.xml', 'Root.java', 'src/main/resources/mapper/OrderDao.xml',
     'src/main/resources/application.properties', 'src/main/resources/application-sg.yml', 'src/main/resources/app.yaml', 'src/main/resources/routes/PAY.XML', 'README.md', 'src/main/resources/db/init.sql',
-    'src/main/resources/xsd/payment.xsd', 'src/main/resources/templates/submit.vm', 'src/main/resources/templates/receipt.FTL', 'src/main/resources/data/sample.json'].map(of),
-    ['Test', 'Test', 'XML', 'Others', 'Mapper[XML]', 'Properties', 'YML', 'YML', 'XML', 'Others', 'SQL', 'XSD', 'Template', 'Template', 'JSON']);
+    'src/main/resources/xsd/payment.xsd', 'src/main/resources/templates/submit.vm', 'src/main/resources/templates/receipt.FTL', 'src/main/resources/data/sample.json',
+    'build.gradle', 'Jenkinsfile', '.github/workflows/build.yml', 'docker/Dockerfile.prod', 'docker-compose.yml', '.gitignore', 'src/main/resources/openapi.yml', 'src/main/resources/api/payment.yaml',
+    'src/main/resources/db/changelog/v1/001.sql', 'src/main/resources/db/migration/V1__init.sql', 'README.md', 'notes.txt', 'run.sh', 'deploy.ps1', 'app.conf', '.env', 'a.wsdl', 'a.jsp', 'a.css',
+    'a.csv', 'keystore.jks', 'app.log', 'icon.SVG', 'Build.groovy', 'Main.kt'].map(of),
+    ['Test', 'Test', 'Build', 'Others', 'Mapper[XML]', 'Properties', 'YML', 'YML', 'XML', 'MarkDown', 'SQL', 'XSD', 'Template', 'Template', 'JSON',
+    'Build', 'CI', 'CI', 'Docker', 'Docker', 'Git', 'Swagger', 'Swagger', 'Liquibase', 'Flyway', 'MarkDown', 'Text', 'Script', 'Script', 'Config[File]', 'Config[File]', 'WSDL', 'HTML', 'Web',
+    'CSV', 'Key', 'Log', 'Image', 'Groovy', 'Kotlin']);
   const folder = rules.find(r => r.name === '{Folder}[NA]');
   assert.deepStrictEqual([N.gives(folder, 'Mapper[NA]'), N.gives(folder, 'V1[NA]'), N.gives(folder, 'Others'), N.gives(folder, 'Mapper')], [true, true, false, false]);
   // Folder rules the user writes: the nearest folder wins, a subfolder with no rule goes by file name first, a/**/*.java keeps its subfolders.

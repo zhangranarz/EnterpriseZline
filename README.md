@@ -91,6 +91,12 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Others (first) | `package-info.java`, `module-info.java`: no nature |
 | Test | under `src/test`, or ending in `Test`, `Tests`, `IT` |
 | Runner, Boot | ending in `Runner`, `BootApplication` |
+| Build | `pom.xml`, `build.gradle`, `settings.gradle`, `*.gradle`, `*.gradle.kts`, `mvnw`, `gradlew` (and their `.cmd`/`.bat`) |
+| CI | `Jenkinsfile`, `.gitlab-ci.yml`, `bitbucket-pipelines.yml`, `.github/workflows/*.yml` |
+| Docker | `Dockerfile`, `Dockerfile.*`, `*.dockerfile`, `docker-compose*.yml`, `.dockerignore` |
+| Git | `.gitignore`, `.gitattributes`, `.gitmodules` |
+| Swagger | `openapi*.yml`/`.yaml`/`.json`, `swagger*.yml`/`.yaml`/`.json`, and `.yml`/`.yaml` files under a folder `api` |
+| Liquibase, Flyway | files under `db/changelog` (`.xml`, `.yml`, `.sql`); `.sql` files under `db/migration` |
 | DAOImpl, Utils, DAO (under `dao`) | under a folder `dao`, at any depth: ending in `DAOImpl`, then `Utils`/`Util` (`DaoUtil.java` is Utils); then **DAO** for a name with `DAO` starting a word in it (`TranDAOBase.java`, `TranDaoBase.java`), before the endings below |
 | Controller, Api, Validator, Config, Resolver | ending in `Controller`, `Api`, `Validator`, `Config`, `Resolver` |
 | DAOImpl, DAO, Mapper | ending in `DAOImpl`, `DAO`, `Mapper` |
@@ -106,9 +112,9 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Entity[NA] | any other `.java` file under a folder `entity` or `entities`, at any depth: `entity/TranDtl.java` |
 | Utils[NA] | any other `.java` file under a folder `util` or `utils`, at any depth: `util/Tran.java` |
 | Mapper[XML] | an `.xml` file under a folder `mapper`, at any depth (MyBatis mapper XML, e.g. `resources/mapper/OrderDao.xml`) |
-| Properties, YML, XML, XSD, Template, JSON, SQL | any other file by its type: `.properties`; `.yml` or `.yaml`; `.xml` (`pom.xml`, route files); `.xsd`; `.vm` or `.ftl` (Velocity and FreeMarker templates); `.json` (JSON); `.sql` (SQL), upper or lower case alike |
+| Properties, YML, XML, XSD, Template, JSON, SQL, and more by type | any other file by its type: `.properties`; `.yml` or `.yaml`; `.xml` (route files); `.xsd`; `.vm` or `.ftl` (Velocity and FreeMarker templates); `.json` (JSON); `.sql` (SQL); `.md` (MarkDown); `.txt` (Text); `.sh`, `.bat`, `.cmd`, `.ps1` (Script); `.conf`, `.cfg`, `.ini`, `.env` (Config[File]); `.wsdl` (WSDL); `.html`, `.htm`, `.jsp` (HTML); `.js`, `.css`, `.ts` (Web); `.csv` (CSV); `.jks`, `.p12`, `.pfx`, `.pem`, `.crt`, `.cer`, `.key`, `.keystore`, `.truststore` (Key); `.log` (Log); `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.ico`, `.bmp` (Image); `.groovy` (Groovy); `.kt`, `.kts` (Kotlin); upper or lower case alike |
 | *Folder*[NA] | any other `.java` file: the name of the folder it is in, first letter upper case, the rest lower case, and `[NA]`: `data/mapper/X.java` is Mapper[NA]; version folders (`v1`, `v2.1`) and `impl` are skipped, so `service/impl/Helper.java` is Service[NA] and `api/v1/X.java` Api[NA] |
-| Others | every other file (`.md`, `.txt`, …), `package-info.java`, or a `.java` file in no folder |
+| Others | every other file (e.g. `.jar`, `.zip`, a file with no extension), `package-info.java`, or a `.java` file in no folder |
 
 A name says what a file is meant to be, not what its code does: a badly named class gets the wrong tag, and a file has one nature only (`PaymentValidatorTest.java` is a Test, and a Runner is a Runner in any folder). Upper or lower case does not matter (`OrderDao.java` is a DAO), except that an ending must start a word, with a capital: `OrderBase.java` and `KnowledgeBase.java` are Entity[Base], `Database.java` is not, and `Audit.java` is not a Test (`*IT.java`). If you changed the rules in Settings before, click **Restore the usual rules** to get these.
 
