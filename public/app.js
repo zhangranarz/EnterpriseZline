@@ -1940,8 +1940,8 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true,
-    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Files that another list\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Model[VO]'],
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Model[VO] file (a name ending in VO) in any other folder. Files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
@@ -1965,9 +1965,13 @@ function layerList(def) {
     $(prefix + '-table').querySelector('tbody').innerHTML = self.rows.map(r => `<tr>${def.cells(r)}${fileCells(r, r.line)}</tr>`).join('');
   }
   // The files of this layer: by its folders, without test files, and (Model) without those another layer picks.
+  // byNature: also the files of these natures (Settings › File natures) in any other folder, e.g. reqresvo/ReqsVO.java for Model.
   self.filesOf = scan => {
     const ext = def.ext || '.java';
-    const everything = Loc.filesInFolders(scan.files, folderNames(box.value.trim() || def.folders), ext);
+    const inFolders = Loc.filesInFolders(scan.files, folderNames(box.value.trim() || def.folders), ext);
+    const seen = new Set(inFolders);
+    const named = (def.byNature || []).length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && def.byNature.includes((natureOfFile(scan, p) || {}).name)) : [];
+    const everything = [...inFolders, ...named];
     const isTest = Loc.isTestFile(scan.folder + '/');
     let files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - files.length;
@@ -1978,14 +1982,15 @@ function layerList(def) {
       others = files.length - kept.length;
       files = kept;
     }
-    return { files, tests, others };
+    const byName = files.filter(p => !seen.has(p)).length;
+    return { files, tests, others, byName };
   };
   let current = 0;
   async function map() {
     if (!repoScan) return;
     const scan = repoScan;
     const run = ++current;
-    const { files: all, tests, others } = self.filesOf(scan);
+    const { files: all, tests, others, byName } = self.filesOf(scan);
     const list = all.slice(0, MAX_LIST_FILES);
     $(prefix + '-copy').hidden = true;
     $(prefix + '-table').hidden = true;
@@ -2030,6 +2035,7 @@ function layerList(def) {
       notClass ? `${notClass} file${notClass === 1 ? ' has' : 's have'} no class (or no mapper) to list.` : '',
       tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
       others ? `${others} file${others === 1 ? '' : 's'} left out: another list's folders pick ${others === 1 ? 'it' : 'them'}.` : '',
+      byName ? `${byName} file${byName === 1 ? '' : 's'} in other folders, by ${byName === 1 ? 'its' : 'their'} nature (${def.byNature.join(', ')}).` : '',
       listNote.failed(failed),
     ].filter(Boolean).join(' '), failed.length > 0);
     layersState();

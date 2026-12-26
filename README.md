@@ -135,7 +135,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | List | Folders to start with | Columns |
 |---|---|---|
 | Endpoints › Validator | `api/validator, validator, validators` | as Processing |
-| Endpoints › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields; a file that another list's folders pick is left out here |
+| Endpoints › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields. Also every **Model[VO]** file (a name ending in `VO`) in any other folder, e.g. `reqresvo/ReqsVO.java`, with a note *N file(s) in other folders, by their nature (Model[VO])*; a file that another list's folders pick is left out here |
 | Components › Processing | `processing` | Class, Type (interface, `@Component`, `@Service`, extends, implements), Methods (the public ones), Uses (fields that are `@Autowired`, `@Inject`, `@Resource` or `final`, and constructor parameters), Java file (linked to the class line), File path |
 | Components › Service | `service, services` | as Processing |
 | Components › DAO | `dao, data/mapper, mapper, repository` (`.java` and `.xml`) | Name, Type (`@Mapper`, `@Repository`, `extends JpaRepository<…>`, or *MyBatis XML*), Methods / SQL ids (an XML mapper's `<select>`, `<insert>`, `<update>`, `<delete>` ids, linked to their line), Tables (after FROM, JOIN, INTO, UPDATE, also in `@Select("…")`; a Spring Data repository's entity) |
