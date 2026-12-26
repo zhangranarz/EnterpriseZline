@@ -71,8 +71,8 @@
       return step;
     }
     if (n.name === 'bean') {
-      step.target = (a.ref || a.beanType || '') + (a.method ? `.${a.method}()` : '');
-      step.bean = { bean: a.ref || a.beanType || '', method: a.method || '' };
+      step.target = (a.ref || a.beanType || '') + (a.method ? `.${a.method}${a.method.includes('(') ? '' : '()'}` : '');
+      step.bean = { bean: a.ref || a.beanType || '', method: (a.method || '').replace(/\(.*$/, '').trim() };
     } else if (n.name !== 'log') {
       step.target = a.uri || a.url || a.ref || a.name || a.type || a.exceptionType || a.method || '';
     }
@@ -104,9 +104,68 @@
         });
       }
     };
-    walk(parseXml(src));
+    const root = parseXml(src);
+    walk(root);
+    const props = propertyValues(root);
+    for (const r of routes) addPropertyCalls(r.steps, props);
     return routes;
   }
+
+  // The values given to each exchange property anywhere in a file, by <setProperty name="X">:
+  // Map name -> { values: [{ value, lines }], others: [{ text, line }] }. values: fixed ones (<constant>, or <simple>
+  // without an expression), each once; others: those only known when the application runs.
+  function propertyValues(root) {
+    const props = new Map();
+    const walk = node => {
+      for (const c of node.children) {
+        const name = c.name === 'setProperty' && (c.attrs.name || c.attrs.propertyName);
+        if (name) {
+          if (!props.has(name)) props.set(name, { values: [], others: [] });
+          const p = props.get(name);
+          let e = c.children[0];
+          if (e && e.name === 'expression') e = e.children[0];
+          const value = e ? e.text.trim() : '';
+          if (value && (e.name === 'constant' || e.name === 'simple') && !/\$(?:simple)?\{|\{\{/.test(value)) {
+            const same = p.values.find(v => v.value === value);
+            if (same) same.lines.push(c.line); else p.values.push({ value, lines: [c.line] });
+          } else p.others.push({ text: e ? expressionText(e) : '', line: c.line });
+        }
+        walk(c);
+      }
+    };
+    walk(root);
+    return props;
+  }
+
+  // An exchange property in a uri: ${exchangeProperty[X]}, ${exchangeProperty.X}, the older ${property.X}; also without the $.
+  const PROPERTY = /(?:\$(?:simple)?)?\{(?:exchangeProperty|property)(?:\.([\w.-]+)|\[\s*['"]?([^\]'"]+?)['"]?\s*\])\}/;
+
+  // The name of the property in a text ('' without one), and the text with a value in its place.
+  const propertyIn = text => { const m = PROPERTY.exec(String(text || '')); return m ? m[1] || m[2] : ''; };
+  const withValue = (text, value) => { const m = PROPERTY.exec(text); return m ? text.split(m[0]).join(value) : text; };
+
+  // The fixed values a file gives its exchange properties, for a list to look them up in: [{ name, value, lines }].
+  // Only those that can be (part of) the name of a route.
+  function fileValues(src) {
+    return [...propertyValues(parseXml(src))].flatMap(([name, p]) => p.values.filter(v => /^[\w.:/?=&-]{1,200}$/.test(v.value) && /[A-Za-z]/.test(v.value) && !/^(true|false)$/i.test(v.value)).map(v => ({ name, ...v })));
+  }
+
+  // A send to a uri with an exchange property (<toD uri="direct:${exchangeProperty[DEST_ROUTE]}"/>) gets
+  // .property: { name, calls: [{ value, lines, target }], others }, a call for each value the file gives the property.
+  function addPropertyCalls(list, props) {
+    for (const s of list) {
+      const m = SENDERS.has(s.kind) && PROPERTY.exec(s.target);
+      if (m) {
+        const name = m[1] || m[2];
+        const { values, others } = props.get(name) || { values: [], others: [] };
+        s.property = { name, calls: values.map(v => ({ ...v, target: withValue(s.target, v.value) })), others };
+      }
+      addPropertyCalls(s.children, props);
+    }
+  }
+
+  // The uris a step sends to: its own, or one per value of the property in it.
+  const targetsOf = s => (!SENDERS.has(s.kind) ? [] : s.property && s.property.calls.length ? s.property.calls.map(c => c.target) : [s.target]);
 
   // Every From URI of a route, or of a Routes index row (froms as texts; only from in an older index).
   function fromUris(r) {
@@ -123,7 +182,7 @@
   function beanCall(step) {
     if (step.kind === 'bean') return step.bean;
     if (!SENDERS.has(step.kind)) return null;
-    const m = /^bean:([^?]+)(?:\?(?:.*&)?method=([^&]+))?/i.exec(step.target);
+    const m = /^bean:(?:\/\/)?([^?]+)(?:\?(?:.*&)?method=([^&]+))?/i.exec(step.target);
     return m ? { bean: m[1], method: m[2] ? decodeURIComponent(m[2]).replace(/\(.*$/, '') : '' } : null;
   }
 
@@ -132,35 +191,64 @@
   // ({ id, from, file, line, steps }); one with no such route gets .missing; one back into a route
   // already on the way gets .loop; deeper than maxDepth gets .deep.
   // Every step gets .file: the file it is in (startFile for the start route's own steps).
-  function followRoutes(start, all, startFile, maxDepth = 8) {
+  // A step with .property gets these on each of its .property.calls instead; their routes are looked up in the same
+  // file first. The same step reached again on the way (its routes are shown already) gets .again on them.
+  // valuesOf(name, file): where the file of such a step gives the property no fixed value, those from elsewhere:
+  // { calls: [{ value, … }], … }, put in .property.
+  // rank(x): of several routes with the same <from uri> (or id), the one with the lowest rank is followed, else the first.
+  function followRoutes(start, all, startFile, maxDepth = 8, rank = () => 0, valuesOf = null) {
     // A call is matched to the route whose <from uri> has its name, else to the route with that id.
     const index = new Map();
     const byId = new Map();
-    for (const x of all) {
+    const ranked = all.map((x, i) => ({ x, i, n: rank(x) })).sort((a, b) => a.n - b.n || a.i - b.i).map(r => r.x);
+    for (const x of ranked) {
       for (const name of fromUris(x.route).map(internalName)) if (name && !index.has(name)) index.set(name, x);
       if (x.route.id && !byId.has(x.route.id)) byId.set(x.route.id, x);
     }
     let followed = 0;
-    const walk = (list, trail, file) => list.map(s => {
-      const out = { ...s, file, children: walk(s.children, trail, file) };
-      const name = SENDERS.has(s.kind) ? internalName(s.target) : null;
+    const inFile = (name, file) => {
+      const here = all.filter(x => x.file === file);
+      const from = here.find(x => fromUris(x.route).map(internalName).includes(name));
+      const hit = from || here.find(x => x.route.id === name);
+      return hit && { hit, by: from ? 'from' : 'id' };
+    };
+    const walk = (list, trail, file, open) => list.map(s => {
+      const out = { ...s, file, children: walk(s.children, trail, file, open) };
+      let property = s.property;
+      if (property && !property.calls.length && valuesOf) {
+        const more = valuesOf(property.name, file);
+        property = { ...property, ...more, calls: more.calls.map(c => ({ ...c, target: withValue(s.target, c.value) })) };
+      }
+      if (property) out.property = property;
+      if (property && property.calls.length) {
+        const key = `${file} ${s.target}`;
+        out.property = { ...property, calls: property.calls.map(c => call({ ...c }, c.target, trail, file, [...open, key], open.includes(key))) };
+        return out;
+      }
+      return SENDERS.has(s.kind) ? call(out, s.target, trail, file, open) : out;
+    });
+    // again: undefined for a call written as such, else whether the calls of its step are shown already.
+    const call = (out, target, trail, file, open, again) => {
+      const name = internalName(target);
       if (name) {
-        const hit = index.get(name) || byId.get(name);
-        const by = index.get(name) ? 'from' : 'id';
+        const own = again !== undefined && inFile(name, file);
+        const hit = own ? own.hit : index.get(name) || byId.get(name);
+        const by = own ? own.by : index.get(name) ? 'from' : 'id';
         if (!hit) out.missing = name;
         else if (trail.includes(hit.route)) out.loop = { id: hit.route.id, file: hit.file, line: hit.route.line, by, ref: !!hit.ref };
+        else if (again) out.again = { id: hit.route.id, file: hit.file, line: hit.route.line, by, ref: !!hit.ref };
         else if (trail.length > maxDepth) out.deep = true;
         else {
           followed++;
           out.follow = {
             id: hit.route.id, from: hit.route.from, file: hit.file, line: hit.route.line, by, ref: !!hit.ref,
-            steps: walk(hit.route.steps, [...trail, hit.route], hit.file),
+            steps: walk(hit.route.steps, [...trail, hit.route], hit.file, open),
           };
         }
       }
       return out;
-    });
-    const result = walk(start.steps, [start], startFile);
+    };
+    const result = walk(start.steps, [start], startFile, []);
     return { steps: result, followed };
   }
 
@@ -265,13 +353,26 @@
   }
 
   // The other routes a route calls: the endpoint names of its direct:/seda:/vm: sends, at any depth
-  // (inside choice, doTry, …), each once, in order.
+  // (inside choice, doTry, …), each once, in order. With an exchange property in the name: one for each of its values.
   function routeCalls(route) {
     const out = [];
     const walk = list => {
       for (const s of list) {
-        const name = SENDERS.has(s.kind) ? internalName(s.target) : null;
-        if (name && !out.includes(name)) out.push(name);
+        // Without a value in the file: the name as written, or the whole uri, with the property in it.
+        for (const name of targetsOf(s).map(t => internalName(t) || (s.property && propertyIn(t) ? t : null))) if (name && !out.includes(name)) out.push(name);
+        walk(s.children);
+      }
+    };
+    walk(route.steps || []);
+    return out;
+  }
+
+  // Those of routeCalls that come from a property with a value in the file: they go to a route of the same file first.
+  function propertyCalls(route) {
+    const out = [];
+    const walk = list => {
+      for (const s of list) {
+        if (s.property) for (const c of s.property.calls) { const name = internalName(c.target); if (name && !out.includes(name)) out.push(name); }
         walk(s.children);
       }
     };
@@ -331,7 +432,7 @@
     return list.map(x => ({ ...x.route, release: x.rel ? x.rel.join('.') : '', latest: differ && isTop(x) }));
   }
 
-  const api = { releaseIn, routeRelease, sortByRelease, parseXml, parseRoutes, followRoutes, fromUris, internalName, beanCall, beanDefs, resolveBeans, profilesMeet, parseBeans, beanRef, routeCalls, routeBeans, templateRef, routeTemplates };
+  const api = { releaseIn, routeRelease, sortByRelease, parseXml, parseRoutes, followRoutes, fromUris, internalName, beanCall, beanDefs, resolveBeans, profilesMeet, parseBeans, beanRef, routeCalls, propertyCalls, propertyIn, withValue, fileValues, routeBeans, templateRef, routeTemplates };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZCamel = api;
 })();

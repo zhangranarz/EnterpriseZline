@@ -317,7 +317,7 @@ function sectionStart(srcLines, line) {
   return line;
 }
 
-// Returns [{ name, params, declLine, startLine, endLine, bodyStart, bodyEnd }] for each method
+// Returns [{ name, nameAt, params, declLine, startLine, endLine, bodyStart, bodyEnd }] for each method
 // and constructor declaration (bodyStart/bodyEnd are offsets of its "{" and "}", or of ";").
 function findMethods(src) {
   const code = stripComments(src);
@@ -340,6 +340,7 @@ function findMethods(src) {
     const declLine = lineOf(nameAt);
     methods.push({
       name,
+      nameAt,
       params: code.slice(open + 1, skipParens(code, open) - 1).replace(/\s+/g, ' ').trim(),
       declLine,
       startLine: sectionStart(srcLines, declLine),
@@ -350,6 +351,38 @@ function findMethods(src) {
     re.lastIndex = end + 1;  // skip the body: no method declarations inside it
   }
   return methods;
+}
+
+// The type written just before an offset: "APIResponse<PaymentResponse>" in "public APIResponse<PaymentResponse> pay(".
+function typeBefore(code, at) {
+  const text = code.slice(0, at).trimEnd();
+  let i = text.length;
+  const skip = rx => { while (i > 0 && rx.test(text[i - 1])) i--; };
+  skip(/[\s[\]]/);
+  if (text[i - 1] === '>') {
+    let depth = 0;
+    do { i--; if (text[i] === '>') depth++; else if (text[i] === '<') depth--; } while (i > 0 && depth);
+    skip(/\s/);
+  }
+  skip(/[\w$.]/);
+  return text.slice(i).replace(/\s+/g, ' ').replace(/ ?([<>[\]]) ?/g, '$1').replace(/ ?, ?/g, ', ').replace(/>(?=\w)/g, '> ').trim();
+}
+
+// The methods a file declares, e.g. of an API interface, in the order written: [{ type, name, nameAt, returns, types, line }],
+// type being the class or interface (Outer.Inner for a nested one), returns the type of the result and types
+// those of the parameters, without annotations and names. Constructors and private methods are left out.
+function declaredMethods(src) {
+  const code = stripComments(String(src || ''));
+  const types = declaredTypes(code);
+  return findMethods(String(src || '')).map(m => {
+    const owner = typeAt(types, m.bodyStart);
+    const head = code.slice(0, m.bodyStart);
+    const decl = head.slice(Math.max(head.lastIndexOf(';'), head.lastIndexOf('{'), head.lastIndexOf('}')) + 1);
+    return { m, owner, hidden: /(?:^|\s)private\s/.test(decl.slice(0, decl.lastIndexOf(m.name))) };
+  }).filter(({ m, owner, hidden }) => owner && !hidden && m.name !== owner.qualified.split('.').pop()).map(({ m, owner }) => ({
+    type: owner.qualified, name: m.name, nameAt: m.nameAt, returns: typeBefore(code, m.nameAt), line: m.declLine,
+    types: splitTop(m.params.replace(/@[\w$.]+(?:\s*\((?:[^()]|\([^()]*\))*\))?\s*/g, ''), ',', true).map(p => p.replace(/^final\s+/, '').replace(/\s*[\w$]+((?:\[\])*)$/, '$1').trim()).filter(Boolean),
+  }));
 }
 
 const typeName = src => (stripComments(src).match(/\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/) || [])[1] || null;
@@ -400,17 +433,68 @@ function collect(list, callees, calls, edges, from, toLayer) {
   return added;
 }
 
+// The class of a handler's name: "GetPaymentCommand" is the class; "verifyHandler" is the name of the bean of VerifyHandler.
+// '' for what cannot be a class name.
+function handlerClass(name) {
+  const last = String(name || '').split('.').pop().trim();
+  return /^[A-Za-z_$][\w$]*$/.test(last) ? last[0].toUpperCase() + last.slice(1) : '';
+}
+
+// Of a method's handlers (see methodHandlers), the one that names its Command: @CommandHandler, else @MultipartHandler.
+function mainHandler(handlers) {
+  return ['Command', 'Multipart'].map(k => (handlers || []).find(h => h.kind === k && handlerClass(h.handler))).find(Boolean) || null;
+}
+
 // The Command named by a method's @CommandHandler(command = "SubmitApiCommand", validator = "…")
-// (or @CommandHandler("SubmitApiCommand")), read from the annotations above it.
-// Returns { command, validator, line } (line: where the annotation starts) or null.
-function commandHandlerOf(src, method) {
+// (or @CommandHandler("SubmitApiCommand")), else by its @MultipartHandler(handler = "verifyHandler"), read from the
+// annotations above it. listed: its handler in the Controller list, for a name this file alone does not tell (a constant).
+// Returns { kind, name, command, validator, line } (name: as written; command: its class; line: where the annotation starts) or null.
+function commandHandlerOf(src, method, listed = null) {
   const head = stripComments(src).split(/\r?\n/).slice(method.startLine - 1, method.declLine).join('\n');
-  const m = head.match(/@(?:[\w.]+\.)?CommandHandler\s*\(([\s\S]*?)\)/);
+  const m = head.match(/@(?:[\w.]+\.)?(Command)Handler\s*\(([\s\S]*?)\)/) || head.match(/@(?:[\w.]+\.)?(Multipart)Handler\s*\(([\s\S]*?)\)/);
   if (!m) return null;
-  const attr = name => (m[1].match(new RegExp(`\\b${name}\\s*=\\s*"([^"]+)"`)) || [])[1] || null;
-  const command = attr('command') || (m[1].match(/^\s*"([^"]+)"/) || [])[1] || null;
+  const [, kind, args] = m;
+  const attr = name => { const a = args.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]+)"|([\\w$.]+)\\s*\\.\\s*class\\b)`)); return a ? a[1] || a[2].split('.').pop() : null; };
+  const same = listed && listed.kind === kind ? listed : null;
+  const name = attr(kind === 'Command' ? 'command' : 'handler') || (args.match(/^\s*"([^"]+)"/) || [])[1] || (args.match(/^\s*([\w$.]+)\s*\.\s*class\b/) || [])[1] || (same && same.handler);
+  const command = handlerClass(name);
   const line = method.startLine + head.slice(0, m.index).split('\n').length - 1;
-  return command ? { command, validator: attr('validator'), line } : null;
+  return command ? { kind, name, command, validator: attr('validator') || (same && same.validator) || null, line } : null;
+}
+
+// The handler annotations of a file's methods, @CommandHandler(command = "GetPaymentCommand", validator = "…"),
+// @MultipartHandler(handler = "verifyHandler", type = MultipartTypes.HAS_UPLOAD) and any other @…Handler (not
+// @ExceptionHandler): [{ from, to, kind, handler, more, text }]. The method is the one whose name is between the offsets
+// from and to; kind: 'Command', 'Multipart', …; handler: its name, '' when there is none; more: [[name, value], …], the
+// other attributes; text: as written. Values are texts, constants, classes (X.class -> X) or enum values (A.B -> B).
+// constant: as for mappedTypes.
+function methodHandlers(src, constant = () => null) {
+  const code = stripComments(String(src || ''));
+  const types = declaredTypes(code);
+  const out = [];
+  for (const g of annotationGroups(code)) {
+    const owner = typeAt(types, g.declOffset);
+    const known = n => constant(n, owner ? owner.qualified : '');
+    const value = (expr, named = false) => {
+      const cls = /^([\w$.]+)\s*\.\s*class$/.exec(expr);
+      if (cls) return cls[1].split('.').pop();
+      if (/^\{[\s\S]*\}$/.test(expr)) return splitTop(expr.slice(1, -1), ',').filter(Boolean).map(e => value(e, named)).join(', ');
+      if (!named && /^[\w$.]+$/.test(expr)) return (/^[A-Za-z_$]/.test(expr) && known(expr)) || (/^\d/.test(expr) ? expr : expr.split('.').pop());
+      return textOf(expr, known);
+    };
+    for (const a of g.annotations) {
+      const kind = /^(\w*)Handler$/.exec(a.name);
+      if (!kind || a.name === 'ExceptionHandler') continue;
+      const attrs = splitTop(a.args || '', ',').filter(Boolean).map(p => { const m = /^(\w+)\s*=\s*([\s\S]+)$/.exec(p); return m ? [m[1], m[2]] : ['value', p]; });
+      const main = ['command', 'handler', 'value', 'name'].map(k => attrs.find(x => x[0] === k)).find(Boolean);
+      out.push({
+        from: g.declOffset, to: g.bodyOffset, kind: kind[1], handler: main ? value(main[1], true) : '',
+        more: attrs.filter(x => x !== main).map(([k, e]) => [k, value(e)]),
+        text: `@${a.name}${a.args == null ? '' : `(${a.args.replace(/\s+/g, ' ').trim()})`}`,
+      });
+    }
+  }
+  return out;
 }
 
 // Follows an Enterprise API through its code. Each source is a file's text, or null if not pulled.
@@ -433,7 +517,7 @@ function commandHandlerOf(src, method) {
 // commandFrom ('controller' or 'endpoint': the file those lines are in), validatorCallLines and
 // builderCallLines ({ endpoint[], controller[] }) }.
 function traceFlows({ endpoint: endpointSrc = null, api: apiSrc = null, controller: controllerSrc = null,
-  command: commandSrc = null, validator: validatorSrc = null, builder: builderSrc = null, apiPath = '', endpointRows = [] } = {}) {
+  command: commandSrc = null, validator: validatorSrc = null, builder: builderSrc = null, apiPath = '', endpointRows = [], handlerOf = () => null } = {}) {
   const classes = {
     endpoint: endpointSrc && typeName(endpointSrc),
     api: apiSrc && typeName(apiSrc),
@@ -519,10 +603,10 @@ function traceFlows({ endpoint: endpointSrc = null, api: apiSrc = null, controll
       }
       if (k === 'controller') ctlTargets = found;
     }
-    // The Command named by the Controller method's @CommandHandler, if it has one.
+    // The Command named by the Controller method's @CommandHandler or @MultipartHandler, if it has one.
     if (controllerSrc) {
       for (const m of ctlTargets) {
-        const h = commandHandlerOf(controllerSrc, m);
+        const h = commandHandlerOf(controllerSrc, m, handlerOf(m.name));
         if (h) { row.commandHandler = { ...h, method: m.name, declLine: m.declLine, startLine: m.startLine }; break; }
       }
     }
@@ -574,9 +658,20 @@ function traceFlows({ endpoint: endpointSrc = null, api: apiSrc = null, controll
   return { rows, classes };
 }
 
-// Camel-style route files: the <route> element whose <from uri="…_name"/> names an Endpoint method,
-// e.g. <from uri="direct:xx.xx_processSubmitApi"/> for processSubmitApi(). "_name" must end there
-// (_processSubmitApiV2 is a different name); a <from> line wins over other mentions, and XML comments
+// Whether a From URI names one of some Endpoint methods: it has "_name" as a whole name
+// (direct:xx.xx_processSubmitApi), or the name is all there is (direct:verifyUserSession).
+const namesOf = names => `(?:${names.map(n => n.replace(/\$/g, '\\$&')).join('|')})`;
+const BARE = '(?:direct|direct-vm|seda|vm):(?://)?';
+function routeUriTest(names) {
+  const list = [...new Set(names.filter(Boolean))];
+  if (!list.length) return () => false;
+  const rx = new RegExp(`_${namesOf(list)}(?![\\w$])|^\\s*${BARE}${namesOf(list)}\\s*(?:\\?|$)`);
+  return uri => rx.test(String(uri || ''));
+}
+
+// Camel-style route files: the <route> element whose <from uri="…_name"/> or <from uri="direct:name"/>
+// names an Endpoint method, e.g. <from uri="direct:xx.xx_processSubmitApi"/> for processSubmitApi(). The name
+// must end there (_processSubmitApiV2 is a different name); a <from> line wins over other mentions, and XML comments
 // are ignored. Returns { [name]: [{ id, start, end, fromLine, uri }] }: the route's id and its lines.
 function findRouteSections(src, names) {
   // Blank out <!-- comments --> but keep line breaks, so line numbers stay right.
@@ -605,6 +700,9 @@ function findRouteSections(src, names) {
     let hits = lines.map((l, i) => (rx.test(l) ? i + 1 : 0)).filter(Boolean);
     const fromHits = hits.filter(n => /<from\b/i.test(lines[n - 1]));
     if (fromHits.length) hits = fromHits;
+    // The name alone counts in a <from> only: a <to uri="direct:name"/> is a call to that route.
+    const bare = [...text.matchAll(new RegExp(`<from\\b[^>]*?\\bur[il]\\s*=\\s*(["'])\\s*${BARE}${namesOf([name])}\\s*(?=\\?|\\1)`, 'g'))].map(m => lineOf(m.index + m[0].length));
+    if (bare.length) hits = [...new Set([...fromHits, ...bare])].sort((a, b) => a - b);
     const list = [];
     for (const n of hits) {
       // The innermost <route> around the line.
@@ -711,6 +809,36 @@ function searchIndex(rows, api) {
   return matchEndpoints((rows || []).map(r => ({ ...r, paths: [r.path] })), api).map(({ paths, ...m }) => m);
 }
 
+// The API and the Controller file of an Endpoint, from the API File and Controller lists (Repository tab): those with a
+// method of the Endpoint method's name. apis, controllers: [{ type, name, file, project, repo, level, supers }], a row per
+// method. Of several files: those with the Endpoint's own word (PaymentEndpoint: PaymentApi), then the Controller that
+// belongs to the API (implements it, or PaymentApi…) and the other way round, then those of the lowest level.
+// rank(row): how well a file suits the country traced (Country.folderRank): 2, for another country, only when there is nothing
+// else, and never sure; then the lowest, after the Endpoint's own word. plain(word, row): the word without the country of
+// the file (null: of the Endpoint), so that sg/SgPaymentApi is PaymentEndpoint's own.
+// Returns { api, controller }: each null, { row, sure } (sure: it has the Endpoint's own word, or belongs to
+// the other one that has) or { several: rows }.
+const ownWord = cls => String(cls || '').split('.').pop().replace(/(Impl)$/, '').replace(/(RestEndpoint|Endpoint|RestResource|Resource|Rest|ApiController|Controller|Api|API)$/, '').toLowerCase();
+function findApiFiles(apis, controllers, names, endpointCls, { rank = () => 0, plain = w => w } = {}) {
+  const filesOf = rows => [...new Map((rows || []).filter(r => names.includes(r.name)).map(r => [`${r.project}/${r.repo}/${r.file}`, r])).values()];
+  const word = plain(ownWord(endpointCls), null);
+  const narrow = (rows, test) => { const fits = rows.filter(test); return fits.length ? fits : rows; };
+  const belongs = (c, a) => (c.supers || []).some(s => s.split('.').pop() === a.type.split('.').pop()) || ownWord(c.type) === ownWord(a.type);
+  const lowest = rows => { const n = Math.min(...rows.map(r => r.level || 0)); return rows.filter(r => (r.level || 0) === n); };
+  const own = r => !!word && plain(ownWord(r.type), r) === word;
+  const nearest = rows => { const n = Math.min(...rows.map(rank)); return rows.filter(r => rank(r) === n); };
+  const choose = rows => nearest(narrow(narrow(filesOf(rows), r => rank(r) < 2), own));
+  let a = choose(apis), c = choose(controllers);
+  if (a.length === 1) c = narrow(c, x => belongs(x, a[0]));
+  else if (c.length === 1) a = narrow(a, x => belongs(c[0], x));
+  a = lowest(a);
+  c = lowest(c);
+  if (a.length === 1) c = narrow(c, x => belongs(x, a[0]));
+  const pair = a.length === 1 && c.length === 1 && belongs(c[0], a[0]) && (own(a[0]) || own(c[0]));
+  const result = rows => (rows.length === 1 ? { row: rows[0], sure: rank(rows[0]) < 2 && (own(rows[0]) || pair) } : rows.length ? { several: rows } : null);
+  return { api: result(a), controller: result(c) };
+}
+
 // The Components index (Repository tab, Processor list: { name, cls, file, line }, name null without
 // @Component) searched for a class. Both return { row } for one match, { several: rows } when more
 // than one class fits (never a guess), or null.
@@ -789,7 +917,7 @@ function componentTypes(src, constant = () => null) {
   });
 }
 
-const api = { analyse, findEndpoints, findMethods, traceFlows, commandHandlerOf, findRouteSections, findRouteLines, matchEndpoints, pathRank, searchIndex, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
+const api = { analyse, findEndpoints, findMethods, declaredMethods, traceFlows, commandHandlerOf, methodHandlers, handlerClass, mainHandler, routeUriTest, findRouteSections, findRouteLines, matchEndpoints, pathRank, searchIndex, findApiFiles, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZJava = api;
 })();

@@ -798,6 +798,34 @@ test('the route for an Endpoint method: <from uri="…_name"/> inside a <route>'
     [{ id: 'submit.route', start: 2, end: 6, fromLine: 5, uri: 'direct:xx.xx_processSubmitApi' }]);
 });
 
+test('a route whose From URI is just the Endpoint method name', () => {
+  const { findRouteSections, routeUriTest } = require('../public/shared/java');
+  const is = routeUriTest(['verifyUserSession', 'a$b']);
+  for (const u of ['direct:verifyUserSession', 'direct://verifyUserSession', 'seda:verifyUserSession?size=5', 'direct-vm:verifyUserSession', ' vm:verifyUserSession ', 'direct:x.y_verifyUserSession', 'direct:a$b']) assert.ok(is(u), u);
+  for (const u of ['direct:verifyUserSessionV2', 'direct:verifyUserSession.old', 'direct:verifyUserSession_old', 'direct:preverifyUserSession', 'direct:x.verifyUserSession', 'direct:VerifyUserSession', 'bean:verifyUserSession', 'direct:x?name=verifyUserSession', 'direct:aXb', '', null]) assert.ok(!is(u), String(u));
+  assert.ok(!routeUriTest([])('direct:'));
+  const xml = [
+    '<routes>',
+    '  <route id="caller"><from uri="direct:login"/>',
+    '    <to uri="direct:verifyUserSession"/>',
+    '  </route>',
+    '  <!-- <route id="old"><from uri="direct:verifyUserSession"/></route> -->',
+    '  <route id="session.verify">',
+    '    <from',
+    '        uri="direct:verifyUserSession?timeout=5"/>',
+    '    <to uri="direct:audit"/>',
+    '  </route>',
+    '  <route id="v2"><from uri="direct:verifyUserSessionV2"/></route>',
+    '  <route id="r2"><from uri="direct:R2_verifyUserSession"/></route>',
+    '</routes>',
+  ].join('\n');
+  const ids = (src, n) => findRouteSections(src, [n])[n].map(x => [x.id, x.uri, x.fromLine]);
+  assert.deepStrictEqual(ids(xml, 'verifyUserSession'), [
+    ['session.verify', 'direct:verifyUserSession?timeout=5', 8], ['r2', 'direct:R2_verifyUserSession', 12]]);
+  // A file that only calls the route does not have it.
+  assert.deepStrictEqual(ids('<route id="c"><from uri="direct:login"/>\n<to uri="direct:verifyUserSession"/></route>', 'verifyUserSession'), []);
+});
+
 test('API and Controller methods with the Endpoint method\'s own name win over the calls it makes', () => {
   const ep = [
     '@RestController',
@@ -1069,6 +1097,161 @@ test('Route flow: loops stop, comments and CDATA are handled, schemes and beans 
   assert.strictEqual(Camel.internalName('bean:x'), null);
   assert.deepStrictEqual(Camel.beanCall({ kind: 'to', target: 'bean:ctl?cache=true&method=go(${body})' }), { bean: 'ctl', method: 'go' });
   assert.strictEqual(Camel.beanCall({ kind: 'log', target: 'bean:ctl?method=go' }), null);
+});
+
+test('Route flow: a property in the uri leads to a route for each value the file gives it', () => {
+  const route = (id, from, body) => `<route id="${id}"><from url="direct:${from}"/>\n${body}\n</route>`;
+  const set = (value, kind = 'constant', attr = 'name') => `<setProperty ${attr}="DEST_ROUTE"><${kind}>${value}</${kind}></setProperty>`;
+  const file = uri => `<routes>\n${route('start', 'start', `<choice><when>${set('paymentConfirm')}</when>\n<otherwise>${set('quickPaymentConfirm', 'simple', 'propertyName')}</otherwise></choice>\n<!-- ${set('never')} -->${set('${header.next}', 'simple')}\n<toD uri="${uri}"/>`)}\n` +
+    `${route('p1', 'paymentConfirm', `${set('paymentConfirm')}<toD uri="${uri}"/>`)}\n${route('p2', 'quickPaymentConfirm', '<log message="x"/>')}\n</routes>`;
+  const other = Camel.parseRoutes(route('other', 'paymentConfirm', '')).map(r => ({ route: r, file: 0 }));
+  for (const uri of ['direct:{exchangeProperty[DEST_ROUTE]}', 'direct:${exchangeProperty[DEST_ROUTE]}', "direct:${exchangeProperty['DEST_ROUTE']}", 'direct:${exchangeProperty.DEST_ROUTE}?block=true', 'direct:${property.DEST_ROUTE}']) {
+    const routes = Camel.parseRoutes(file(uri));
+    assert.deepStrictEqual(Camel.routeCalls(routes[0]), ['paymentConfirm', 'quickPaymentConfirm'], uri);
+    // The route in the same file is taken, also when another file has one of that name.
+    const { steps, followed } = Camel.followRoutes(routes[0], [...other, ...routes.map(r => ({ route: r, file: 1 }))], 1);
+    const p = steps[steps.length - 1].property;
+    assert.deepStrictEqual(p.calls.map(c => [c.value, c.lines, c.follow.id, c.follow.file]), [['paymentConfirm', [3, 9], 'p1', 1], ['quickPaymentConfirm', [4], 'p2', 1]]);
+    assert.deepStrictEqual(p.others, [{ text: 'simple ${header.next}', line: 5 }]);
+    assert.strictEqual(followed, 2);
+    // The same call inside one of those routes is not followed again.
+    const inner = p.calls[0].follow.steps[1].property.calls;
+    assert.deepStrictEqual([inner[0].loop.id, inner[1].again.id], ['p1', 'p2']);
+  }
+  // Without a fixed value: no calls, and the uri stays as it is.
+  const none = Camel.parseRoutes(route('a', 'a', '<toD uri="direct:${exchangeProperty[X]}"/>'));
+  assert.deepStrictEqual(none[0].steps[0].property, { name: 'X', calls: [], others: [] });
+  // A whole uri in the property, and a value with no such route.
+  const whole = Camel.parseRoutes(route('a', 'a', `${set('direct:gone')}<toD uri="\${exchangeProperty[DEST_ROUTE]}"/>`));
+  assert.strictEqual(Camel.followRoutes(whole[0], [{ route: whole[0], file: 0 }], 0).steps[1].property.calls[0].missing, 'gone');
+});
+
+test('Route flow: values of a property from other files, when its own file has none', () => {
+  const src = '<routes><route id="a"><from uri="direct:a"/><toD uri="direct:pay_${exchangeProperty[X]}"/><toD uri="direct:${exchangeProperty[Y]}"/><toD uri="${exchangeProperty[Z]}"/><setProperty name="Y"><constant>own</constant></setProperty></route></routes>';
+  const [a] = Camel.parseRoutes(src);
+  assert.deepStrictEqual(Camel.routeCalls(a), ['pay_${exchangeProperty[X]}', 'own', '${exchangeProperty[Z]}']);
+  assert.deepStrictEqual(Camel.propertyCalls(a), ['own']);
+  assert.deepStrictEqual([Camel.propertyIn('pay_${exchangeProperty[X]}'), Camel.propertyIn('own'), Camel.withValue('pay_${exchangeProperty[X]}', '$&1')], ['X', '', 'pay_$&1']);
+  const [b] = Camel.parseRoutes('<route id="b"><from uri="direct:pay_now"/></route>');
+  const asked = [];
+  const { steps } = Camel.followRoutes(a, [{ route: a, file: 0 }, { route: b, file: 1 }], 0, undefined, undefined, name => { asked.push(name); return { calls: name === 'X' ? [{ value: 'now', places: ['p'] }] : [], wide: true }; });
+  assert.deepStrictEqual(asked, ['X', 'Z']);  // not Y: its own file has a value
+  const [call] = steps[0].property.calls;
+  assert.deepStrictEqual([call.value, call.places, call.follow.id, steps[0].property.wide, steps[1].property.wide, steps[1].property.calls[0].missing], ['now', ['p'], 'b', true, undefined, 'own']);
+  // For the list: only values that can name a route.
+  const set = v => `<setProperty name="P"><constant>${v}</constant></setProperty>`;
+  assert.deepStrictEqual(Camel.fileValues(`<routes>${['ok.route', 'true', '42', 'two words', 'direct:x', 'ok.route'].map(set).join('\n')}</routes>`),
+    [{ name: 'P', value: 'ok.route', lines: [1, 6] }, { name: 'P', value: 'direct:x', lines: [5] }]);
+});
+
+// ---- Processor Logic (public/shared/logic.js) ----
+
+const { processorLogic, MAX_SUMMARY, MAX_RULE } = require('../public/shared/logic');
+const JAVA_DIR = 'banking-api/src/main/java/com/base/';
+const rulesOf = (body, rest = '') => processorLogic(`public class XProcessor implements Processor {\n${rest}\npublic void process(Exchange exchange) {\n${body}\n}\n}`).rules.map(r => r.full);
+
+test('Processor Logic: the demo processors, with the summary from their Javadoc', () => {
+  const l = processorLogic(sample(JAVA_DIR + 'processor/RefundLimitCheck.java'));
+  assert.strictEqual(l.from, 'comment');
+  assert.match(l.summary, /^Stops refunds above the daily limit/);
+  assert.deepStrictEqual(l.rules.map(r => [r.line, r.kind, r.full]), [
+    [18, 'throw', 'If header amount is present and header amount > DAILY_LIMIT (500000) → throws IllegalArgumentException: "Refund above the daily limit"']]);
+  assert.ok(l.rules[0].text.length <= MAX_RULE && l.rules[0].text.endsWith('…'));
+  // process() in the parent class: the method of this one that it calls.
+  const kyc = processorLogic(sample(JAVA_DIR + 'processor/v3/KYCCheck.java'));
+  assert.deepStrictEqual([kyc.method, kyc.note, kyc.rules[0].full], ['handle', 'process() is in the parent class BaseProcessor; this is handle().', 'Sets property kycChecked = true']);
+  assert.deepStrictEqual(processorLogic(sample(JAVA_DIR + 'processor/RefundLimitCheck.java'), 'other'), { missing: true, parent: '' });
+  assert.strictEqual(processorLogic(''), null);
+});
+
+test('Processor Logic: conditions, else, switch, loops, catches and calls', () => {
+  assert.deepStrictEqual(rulesOf(`
+    String channel = exchange.getIn().getHeader("channel", String.class);
+    if (channel == null) { return; }
+    if ("SPL".equals(channel) || Channel.QUICK.equals(channel)) exchange.setProperty(DEST, "quick");
+    else if (!StringUtils.isBlank(channel) && !blocked(channel)) { exchange.setProperty(DEST, "normal"); }
+    else throw new StateException("No route for " + channel);
+    limitService.check(channel); log.info("if (x) { }");`,
+  'private static final String DEST = "DEST_ROUTE"; private LimitService limitService;\nboolean blocked(String c) { return c.startsWith("X"); }'), [
+    'If no condition from line 8 on applies → throws StateException: "No route for …"',
+    'If header channel is missing → does nothing more',
+    'If header channel = "SPL" or header channel = QUICK → sets property DEST_ROUTE = "quick"',
+    'If header channel is not empty and header channel does not start with "X" → sets property DEST_ROUTE = "normal"',
+    'Calls limitService.check()',
+  ]);
+  assert.deepStrictEqual(rulesOf(`
+    Request r = exchange.getIn().getBody(Request.class);
+    switch (r.getType()) { case "A": case "B": exchange.setProperty("k", 1); break; default: exchange.setProperty("k", 2); }
+    for (Item i : r.getItems()) { if (i.getAmount().compareTo(BigDecimal.ZERO) <= 0) { throw new BadException(Codes.BAD_ITEM); } }
+    try { r.setStatus("OK"); r.setCode("1"); } catch (IOException | SqlException e) { log.error("x", e); } catch (Exception e) { throw e; }`), [
+    'For each i in r.items, if i.amount <= 0 → throws BadException (BAD_ITEM)',
+    'On Exception → throws it again',
+    'If r.type = "A" or "B" → sets property k = 1',
+    'If r.type is anything else → sets property k = 2',
+    'On IOException or SqlException → goes on (the error is only logged or ignored)',
+    'Sets on r: status, code',
+  ]);
+  // Private methods are read where they are called, with what is passed; a method calling itself ends.
+  assert.deepStrictEqual(rulesOf('check(exchange.getIn().getHeader("ref", String.class));',
+    'private void check(String v) { if (v == null || v.trim().isEmpty()) throw new RefException("No ref"); check(v); }'), ['If header ref is missing or empty → throws RefException: "No ref"']);
+  // A lambda, and the lines of its rules.
+  const l = processorLogic('class A {\nvoid process(Exchange e) {\nx.items().forEach(i -> {\nif (i.isBad()) {\nthrow new B("b");\n}\n});\n}\n}');
+  assert.deepStrictEqual(l.rules.map(r => [r.line, r.full]), [[5, 'For each of x.items(), if i.isBad() → throws B: "b"']]);
+});
+
+test('File natures: by name and folders, the first rule that fits, rules the user writes', () => {
+  const N = require('../public/shared/natures');
+  const { rules } = N.parseRules('');
+  const of = p => (N.natureOf(p, rules) || { name: 'Other' }).name;
+  assert.deepStrictEqual([
+    'src/main/java/com/a/processor/PaymentFeeProcessor.java', 'src/main/java/com/a/GetPaymentValidator.java', 'src/test/java/com/a/PaymentFeeProcessor.java',
+    'src/main/java/com/a/PaymentValidatorTest.java', 'src/main/java/com/a/api/PaymentApiController.java', 'src/main/java/com/a/api/PaymentApi.java',
+    'src/main/resources/routes/base/payment-routes.xml', 'src/main/resources/spring/refund-beans.xml', 'src/main/resources/templates/a.vm',
+    'src/main/resources/application-dev.yml', 'pom.xml', 'src/main/java/com/a/PaymentDAO.java', 'README.md', 'src/main/resources/logback.xml',
+  ].map(of), ['Processor', 'Validator', 'Test', 'Test', 'Controller', 'API', 'Route', 'Spring beans', 'Template', 'Application config', 'Build', 'Data access', 'Other', 'Other']);
+  const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
+  assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java|*Step.java'], ['not a rule']]);
+  assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java' });
+  assert.strictEqual(N.natureOf('src/main/java/x/workflow/A.java', mine.rules), null);  // a whole folder name
+  assert.strictEqual(N.natureOf('a/PayStep.java', mine.rules).name, 'Processor');
+});
+
+test('Processor Logic: the method the route names, else process()', () => {
+  const src = `/** Handles the payment steps. */
+public class PayProcessor extends BaseProcessor {
+  public void process(Exchange e) { e.setProperty("a", 1); }
+  public void updatePaymentResult(Exchange e) { e.setProperty("b", 2); }
+  /** Works out the fee. */
+  public BigDecimal fee(@Header("amount") BigDecimal amt, @ExchangeProperty(Keys.CHANNEL) String ch) { if (amt == null || "VIP".equals(ch)) { return BigDecimal.ZERO; } return amt; }
+}`;
+  const step = xml => Camel.beanRef(Camel.parseRoutes(`<route><from uri="direct:a"/>${xml}</route>`)[0].steps[0]);
+  const read = (xml, text = src) => { const l = processorLogic(text, step(xml).method || 'process'); return l.missing ? l : [l.method, l.from, l.summary, ...l.rules.map(r => r.full)]; };
+  assert.deepStrictEqual(read('<to url="bean:payProcessor"/>'), ['process', 'comment', 'Handles the payment steps.', 'Sets property a = 1']);
+  // The comment of the class is not taken for another method.
+  for (const xml of ['<to url="bean:payProcessor?method=updatePaymentResult"/>', '<to uri="bean://payProcessor?cache=true&amp;method=updatePaymentResult(${exchange})"/>', '<bean ref="payProcessor" method="updatePaymentResult(${body})"/>']) {
+    assert.strictEqual(step(xml).name, 'payProcessor');
+    assert.deepStrictEqual(read(xml), ['updatePaymentResult', 'code', 'Update payment result: sets b.', 'Sets property b = 2'], xml);
+  }
+  assert.deepStrictEqual(read('<to uri="bean:payProcessor?method=fee"/>'), ['fee', 'comment', 'Works out the fee.', 'If header amount is missing or property CHANNEL = "VIP" → returns 0', 'Returns header amount']);
+  // Not in the class: said so, never another method.
+  assert.deepStrictEqual(read('<to uri="bean:payProcessor?method=inParent"/>'), { missing: true, parent: 'BaseProcessor' });
+  // No method named and no process(): as Camel does.
+  const only = 'class A {\npublic void go(String s) { x(s); }\nprivate void x(String s) { throw new B("b"); }\n}';
+  assert.deepStrictEqual(processorLogic(only).note, 'The route names no method and there is no process(): this is go(), the only public method.');
+  assert.strictEqual(processorLogic(only.replace('private', '@Handler public')).method, 'x');
+  assert.deepStrictEqual(processorLogic(only.replace('private', 'public')), { missing: true, parent: '' });
+});
+
+test('Processor Logic: the summary without a Javadoc, and broken code', () => {
+  const src = `/** The Class LimitCheckProcessor. */\npublic class LimitCheckProcessor {\n private LimitService limitService;\n public void process(Exchange e) { if (limitService.over()) { throw new LimitException("x"); } e.setProperty("limitOk", true); } }`;
+  const l = processorLogic(src);
+  assert.deepStrictEqual([l.from, l.summary], ['code', 'Limit check: can stop with LimitException; sets limitOk.']);
+  const long = processorLogic(`/** ${'Long words here '.repeat(20)}. */\nclass A { void process(Exchange e) { } }`);
+  assert.ok(long.summary.length <= MAX_SUMMARY && long.full.length > MAX_SUMMARY);
+  assert.deepStrictEqual(long.rules, []);
+  // Any cut-off file ends, without an error.
+  const rich = sample(JAVA_DIR + 'processor/ValidateSubmitProcessor.java');
+  for (let n = 0; n < rich.length; n += 7) processorLogic(rich.slice(0, n));
 });
 
 test('Reference Route file: base routes are found by <from uri>, else by route id', () => {
@@ -1388,7 +1571,7 @@ test('demo: constants and mappings on an interface', async () => {
   ]);
   assert.strictEqual(read.length, 4);  // only the files that are referred to
 
-  // The Enterprise tab finds them in the pulled file with the index's rows, and not without.
+  // The Enterprise Trace tab finds them in the pulled file with the index's rows, and not without.
   const names = (file, api, rows2) => traceFlows({ endpoint: project[j + file], apiPath: api, endpointRows: rows2.filter(r => r.file === j + file) }).rows.map(r => `${r.match} ${r.methods} ${r.endpoint.name}`);
   assert.deepStrictEqual(names('endpoint/CardEndpoint.java', '/spl/cards/77/block', raw), ['suffix POST blockCard']);
   assert.deepStrictEqual(names('rest/StatementResource.java', '/statements/1/email', raw), ['exact POST emailStatement']);
@@ -1740,4 +1923,361 @@ test('serviceVersionNumber in .vm and .ftl templates', () => {
   ];
   for (const [src, want] of ftl) assert.deepStrictEqual(all(src, 'a.ftl'), want, src);
   assert.deepStrictEqual(fieldValues('{\n\n"serviceVersionNumber":"2.3"}', 'serviceVersionNumber'), [{ value: '2.3', line: 3, from: '' }]);
+});
+
+test('the API File and Controller lists: files by folder and name', () => {
+  const { filesInFolders } = require('../public/shared/location');
+  const paths = [
+    'src/main/java/com/api/PaymentApi.java', 'src/main/java/com/api/v1/session/SessionApi.java', 'm/src/main/java/com/api/PaymentApiController.java',
+    'src/main/java/com/api/impl/SessionApiController.java', 'src/main/java/com/api/PaymentController.java', 'src/main/java/com/api/Api.txt',
+    'src/main/java/com/other/OtherApi.java', 'src/main/java/com/apis/MoreApi.java', 'src/main/java/com/api/PaymentApiHelper.java',
+  ];
+  const names = entry => filesInFolders(paths, [entry], '.java').map(p => p.split('/').pop());
+  assert.deepStrictEqual(names('api/*Api.java'), ['PaymentApi.java', 'SessionApi.java']);
+  assert.deepStrictEqual(names('api/*ApiController.java'), ['PaymentApiController.java', 'SessionApiController.java']);
+  assert.deepStrictEqual(names('api/*Controller.java'), ['PaymentApiController.java', 'SessionApiController.java', 'PaymentController.java']);
+  assert.strictEqual(names('api').length, 6);
+});
+
+test('the methods an API file declares', () => {
+  const { declaredMethods } = require('../public/shared/java');
+  const show = src => declaredMethods(src).map(m => `${m.type}.${m.name}(${m.types.join(', ')}):${m.line}`);
+  assert.deepStrictEqual(show([
+    'package com.api;',
+    '/** The old one: Response oldSubmit(Req r); */',
+    '@RequestMapping("/pay (v1)")',
+    'public interface PaymentApi extends BaseApi {',
+    '  String NAME = String.valueOf(1);',
+    '  // Response gone(Req r);',
+    '  @PostMapping(value = "/submit", params = {"a", "b(c)"})',
+    '  Response processSubmitApi(@Valid @RequestBody SubmitRequest request);',
+    '  ResponseEntity<Map<String, List<Item>>> find(@RequestParam(name = "q", defaultValue = "x(1)") final Map<String, Integer> q,',
+    '      String[] ids, long... rest) throws ApiException, IOException;',
+    '  Response cancel(String id);',
+    '  Response cancel(String id, int why);',
+    '  default Response ping() { return build("x"); }',
+    '  <T> T read(Class<T> type);',
+    '  private void helper() { }',
+    '  void last();',
+    '  interface Inner { int size(); }',
+    '}',
+  ].join('\n')), [
+    'PaymentApi.processSubmitApi(SubmitRequest):8',
+    'PaymentApi.find(Map<String, Integer>, String[], long...):9',
+    'PaymentApi.cancel(String):11',
+    'PaymentApi.cancel(String, int):12',
+    'PaymentApi.ping():13',
+    'PaymentApi.read(Class<T>):14',
+    'PaymentApi.last():16',
+    'PaymentApi.Inner.size():17',
+  ]);
+  assert.deepStrictEqual(show('public class XApi {\n  private final A a;\n  public XApi(A a) { this.a = a; }\n  public R go(Q q) { return a.go(q); }\n}'), ['XApi.go(Q):4']);
+  const returns = line => declaredMethods(`public interface XApi {\n  ${line}\n}`).map(m => [m.name, m.returns, m.types.join(', ')]);
+  for (const [line, want] of [
+    ['public APIResponse<PaymentResponse> paymentProcess(PaymentRequest request);', ['paymentProcess', 'APIResponse<PaymentResponse>', 'PaymentRequest']],
+    ['APIResponse< Map<String,List<Item>> >\n    all();', ['all', 'APIResponse<Map<String, List<Item>>>', '']],
+    ['@PostMapping(value = "/x", params = {"a"})\n  @ResponseBody\n  APIResponse<A> go(@Valid A a, String go);', ['go', 'APIResponse<A>', 'A, String']],
+    ['void stop(String stopId);', ['stop', 'void', 'String']],
+    ['byte[] read(int id);', ['read', 'byte[]', 'int']],
+    ['<T extends Base> T one(Class<T> type);', ['one', 'T', 'Class<T>']],
+    ['<T> List<T> many(Class<T> type);', ['many', 'List<T>', 'Class<T>']],
+    ['com.acme.Result<? extends Base> wild();', ['wild', 'com.acme.Result<? extends Base>', '']],
+    ['Map.Entry<String, Integer>[] pairs();', ['pairs', 'Map.Entry<String, Integer>[]', '']],
+  ]) assert.deepStrictEqual(returns(line), [want], line);
+  assert.deepStrictEqual(show('public interface EmptyApi extends Base { }'), []);
+  assert.deepStrictEqual(show(''), []);
+});
+
+test('the methods of a Controller file, with handler and mapping', async () => {
+  const { createMapper } = require('../public/shared/mappings');
+  const P = 'src/main/java/com/api/';
+  const files = {
+    [`${P}PaymentApiController.java`]: [
+      'package com.api;',
+      'import com.common.Paths;',
+      '@RestController',
+      '@RequestMapping("/payments")',
+      'public class PaymentApiController implements PaymentApi {',
+      '  private static final String CANCEL = "CancelCommand";',
+      '  public PaymentApiController(Bus bus) { }',
+      '  /** @CommandHandler(command = "Old") */',
+      '  @Override',
+      '  @CommandHandler(',
+      '      command = "SubmitCommand",',
+      '      validator = "SubmitValidator")',
+      '  @PostMapping(value = "/submit", params = {"a"})',
+      '  public APIResponse<PaymentResponse> paymentProcess(@Valid @RequestBody PaymentRequest request) { return null; }',
+      '  @CommandHandler(command = CANCEL) @PostMapping(Paths.CANCEL)',
+      '  public void cancel(String id) { }',
+      '  @CommandHandler(StatusCommand.class) @GetMapping("/status")',
+      '  public String status() { return ""; }',
+      '  public String refund(@RequestBody RefundRequest r) { return ""; }',
+      '  @PostMapping public void all() { }',
+      '  public void plain(@Named("x") String s) { }',
+      '  private void helper() { }',
+      '}',
+    ].join('\n'),
+    [`${P}PaymentApi.java`]: 'package com.api;\npublic interface PaymentApi {\n  @PostMapping("/refund")\n  String refund(RefundRequest request);\n}',
+    'src/main/java/com/common/Paths.java': 'package com.common;\npublic class Paths { public static final String CANCEL = "/cancel/{id}"; }',
+  };
+  const mapper = createMapper({ files: Object.keys(files), read: async p => files[p] ?? null });
+  const rows = await mapper.controllerMethods(`${P}PaymentApiController.java`);
+  assert.deepStrictEqual(rows.map(r => [r.name, r.line, r.handlers.map(h => [h.kind, h.handler, ...h.more.map(x => x.join('='))].join(' ')).join('; '), r.mapping && [r.mapping.methods.join(), r.mapping.paths.join(), r.mapping.full.join(), r.mapping.from]]), [
+    ['paymentProcess', 14, 'Command SubmitCommand validator=SubmitValidator', ['POST', '/submit', '/payments/submit', '']],
+    ['cancel', 16, 'Command CancelCommand', ['POST', '/cancel/{id}', '/payments/cancel/{id}', '']],
+    ['status', 18, 'Command StatusCommand', ['GET', '/status', '/payments/status', '']],
+    ['refund', 19, '', ['POST', '/refund', '/payments/refund', 'PaymentApi']],
+    ['all', 20, '', ['POST', '', '/payments', '']],
+    ['plain', 21, '', null],
+  ]);
+  assert.strictEqual(await mapper.controllerMethods('gone.java'), null);
+});
+
+test('the handler annotations of methods', () => {
+  const { methodHandlers } = require('../public/shared/java');
+  const of = ann => methodHandlers(`class A {\n  ${ann}\n  public void go(String s) { }\n}`, n => (n === 'Names.GET' ? 'GetCommand' : null))
+    .map(h => [h.kind, h.handler, h.more.map(x => x.join('=')).join(' ')]);
+  for (const [ann, want] of [
+    ['@MultipartHandler(handler="verifyHandler", type=MultipartTypes.HAS_UPLOAD)', [['Multipart', 'verifyHandler', 'type=HAS_UPLOAD']]],
+    ['@CommandHandler(command="GetPaymentCommand", validator="GetPaymentValidator")', [['Command', 'GetPaymentCommand', 'validator=GetPaymentValidator']]],
+    ['@CommandHandler(\n    validator = GetValidator.class,\n    command = Names.GET, async = true, retries = 3)', [['Command', 'GetCommand', 'validator=GetValidator async=true retries=3']]],
+    ['@MultipartHandler(handler = "h", type = {MultipartTypes.A, MultipartTypes.B})', [['Multipart', 'h', 'type=A, B']]],
+    ['@MultipartHandler(handler = "h") @PostMapping("/x") @CommandHandler("C")', [['Multipart', 'h', ''], ['Command', 'C', '']]],
+    ['@CommandHandler', [['Command', '', '']]],
+    ['@ExceptionHandler(Oops.class)', []],
+    ['// @CommandHandler(command = "Old")\n  @PostMapping("/x")', []],
+  ]) assert.deepStrictEqual(of(ann), want, ann);
+});
+
+test('the API and Controller files of an Endpoint method, from the Repository lists', () => {
+  const { findApiFiles } = require('../public/shared/java');
+  const row = (type, name, level = 0, supers = []) => ({ type, name, file: `api/${type}.java`, project: 'P', repo: level ? 'base' : 'app', level, supers });
+  const show = x => (!x ? null : x.row ? `${x.row.type}@${x.row.level}${x.sure ? '' : '?'}` : x.several.map(r => r.type).join('|'));
+  const find = (apis, ctls, cls = 'PaymentEndpoint', names = ['submit']) => { const r = findApiFiles(apis, ctls, names, cls); return [show(r.api), show(r.controller)]; };
+  const A = row('PaymentApi', 'submit'), C = row('PaymentApiController', 'submit', 0, ['PaymentApi']);
+  assert.deepStrictEqual(find([A, row('PaymentApi', 'cancel'), row('CardApi', 'cancel')], [C]), ['PaymentApi@0', 'PaymentApiController@0']);
+  assert.deepStrictEqual(find([row('CardApi', 'submit'), A], [row('CardApiController', 'submit'), C]), ['PaymentApi@0', 'PaymentApiController@0'], 'the Endpoint\'s own word');
+  assert.deepStrictEqual(find([A, A], []), ['PaymentApi@0', null], 'overloads are one file');
+  assert.deepStrictEqual(find([row('MoneyApi', 'submit')], [row('CardController', 'submit'), row('CashController', 'submit', 0, ['com.x.MoneyApi'])]), ['MoneyApi@0?', 'CashController@0?'], 'the Controller implementing the API');
+  assert.deepStrictEqual(find([row('AApi', 'submit'), row('BApi', 'submit')], [row('BApiController', 'submit')]), ['BApi@0?', 'BApiController@0?']);
+  assert.deepStrictEqual(find([row('AApi', 'submit'), row('BApi', 'submit')], []), ['AApi|BApi', null], 'never a guess');
+  assert.deepStrictEqual(find([row('AApi', 'submit', 1), row('BApi', 'submit')], []), ['BApi@0?', null], 'the extending repository first');
+  assert.deepStrictEqual(find([A], [row('PayCtl', 'submit', 0, ['PaymentApi'])]), ['PaymentApi@0', 'PayCtl@0']);
+  assert.deepStrictEqual(find([A], [C], 'PaymentEndpoint', ['other']), [null, null]);
+  assert.deepStrictEqual(find([], []), [null, null]);
+});
+
+test('the Command of a Controller method: its handler, and the file of the handler class', () => {
+  const { handlerClass, mainHandler } = require('../public/shared/java');
+  const { handlerFile } = require('../public/shared/location');
+  assert.deepStrictEqual(['GetPaymentCommand', 'verifyHandler', 'com.acme.XCommand', '', 'no name'].map(handlerClass), ['GetPaymentCommand', 'VerifyHandler', 'XCommand', '', '']);
+  const multi = { kind: 'Multipart', handler: 'verifyHandler', more: [] }, cmd = { kind: 'Command', handler: 'ACommand', more: [] };
+  assert.strictEqual(mainHandler([multi, cmd]), cmd);
+  assert.strictEqual(mainHandler([multi]), multi);
+  assert.strictEqual(mainHandler([{ kind: 'Event', handler: 'x', more: [] }]), null);
+
+  const src = 'class C {\n  @MultipartHandler(handler="verifyHandler", type=MultipartTypes.HAS_UPLOAD)\n  void a() { }\n  @CommandHandler(command = Names.PAY, validator = PayValidator.class)\n  void b() { }\n  @CommandHandler(command = PayCommand.class)\n  void c() { }\n}';
+  const of = (i, listed) => { const h = commandHandlerOf(src, findMethods(src)[i], listed); return h && [h.kind, h.name, h.command, h.validator, h.line]; };
+  assert.deepStrictEqual(of(0), ['Multipart', 'verifyHandler', 'VerifyHandler', null, 2]);
+  assert.strictEqual(of(1), null);  // a constant: from the Controller list
+  assert.deepStrictEqual(of(1, { kind: 'Command', handler: 'PayCommand' }), ['Command', 'PayCommand', 'PayCommand', 'PayValidator', 4]);
+  assert.deepStrictEqual(of(2), ['Command', 'PayCommand', 'PayCommand', null, 6]);
+
+  const ctl = 'svc/src/main/java/com/api/v1/PayController.java';
+  const usual = 'svc/src/main/java/com/processing/impl/PayCommand.java', other = 'core/src/main/java/com/cmd/PayCommand.java', third = 'x/src/main/java/a/PayCommand.java';
+  const fake = 'svc/src/test/java/com/cmd/PayCommand.java';
+  assert.deepStrictEqual(handlerFile([other, usual, fake], ctl, 'PayCommand'), { file: usual });
+  assert.deepStrictEqual(handlerFile([other, fake], ctl, 'PayCommand'), { file: other });
+  assert.deepStrictEqual(handlerFile([other, third], ctl, 'PayCommand'), { several: [other, third] });
+  assert.strictEqual(handlerFile(['core/src/main/java/com/cmd/MyPayCommand.java', fake], ctl, 'PayCommand'), null);
+});
+
+test('Endpoint File list: the Request and Response types of each mapped method', async () => {
+  const { createMapper } = require('../public/shared/mappings');
+  const src = {
+    'a/endpoint/PayEndpoint.java': 'package a.endpoint;\n@RequestMapping("/pay")\npublic class PayEndpoint extends Base {\n  @PostMapping("/async")\n  public PaymentResponse asyncPayment(PaymentRequest request) { return null; }\n' +
+      '  @GetMapping("/{id}")\n  public ResponseEntity<Map<String, Item>> find(@PathVariable("id") String id, @RequestParam(required = false) final List<String> tags) { return null; }\n  @GetMapping\n  public void ping() { }\n  @GetMapping("/{id}/{n}")\n  public Item find(int n) { return null; }\n}',
+    'a/endpoint/Base.java': 'package a.endpoint;\npublic abstract class Base {\n  @GetMapping("/info")\n  public Info info(Query q) { return null; }\n}',
+  };
+  const mapper = createMapper({ files: Object.keys(src), read: async f => src[f] });
+  const { rows } = await mapper.rowsOf('a/endpoint/PayEndpoint.java');
+  assert.deepStrictEqual(rows.map(r => [r.path, r.method, r.types, r.returns]), [
+    ['/pay/async', 'asyncPayment', ['PaymentRequest'], 'PaymentResponse'],
+    ['/pay/{id}', 'find', ['String', 'List<String>'], 'ResponseEntity<Map<String, Item>>'],
+    ['/pay', 'ping', [], 'void'],
+    ['/pay/{id}/{n}', 'find', ['int'], 'Item'],
+    ['/pay/info', 'info', ['Query'], 'Info'],
+  ]);
+});
+
+test('countries in API paths: for one country only, shared, or not said by the code', () => {
+  const C = require('../public/shared/country');
+  const { codes } = C.parseCodes(C.DEFAULT);
+  assert.deepStrictEqual([...codes], [['SG', 'Singapore'], ['VN', 'Vietnam'], ['MY', 'Malaysia'], ['ID', 'Indonesia'], ['TH', 'Thailand']]);
+  assert.deepStrictEqual(C.parseCodes(' /sg/; VN hk,sg, none'), { codes: new Map([['SG', 'Singapore'], ['VN', 'Vietnam'], ['HK', C.nameOf('HK')]]), bad: ['none'] });
+  assert.deepStrictEqual(C.parseCodes('sg = Singapore,hk=Hong Kong, abc=X, th='), { codes: new Map([['SG', 'Singapore'], ['HK', 'Hong Kong'], ['TH', 'Thailand']]), bad: ['abc'] });
+  assert.deepStrictEqual(['/spl/sg/pay', 'https://th.example/spl/VN/pay?c=/sg/', '/sgpay/x', '/pay/{id}', '/pay?x=/sg/', ''].map(a => (C.inApi(a, codes) || {}).code), ['SG', 'VN', undefined, undefined, undefined, undefined]);
+  assert.strictEqual(C.inApi('/sg/pay', codes).name, 'Singapore');
+
+  const of = (api, path, paths) => { const c = C.ofMatch(api, path, codes, paths); return c && [c.scope, c.code, C.label(c)]; };
+  assert.deepStrictEqual(of('/spl/sg/pay', '/sg/pay'), ['only', 'SG', 'SG Singapore only']);
+  assert.deepStrictEqual(of('/spl/sg/pay', '/sg/pay', ['/sg/pay', '/vn/pay']), ['several', 'SG', 'SG Singapore + VN']);
+  assert.deepStrictEqual(of('/spl/sg/pay', '/{country_code}/pay'), ['shared', 'SG', 'SG Singapore · shared']);
+  assert.deepStrictEqual(of('/spl/sg/pay', '/{country:[a-z]+}/pay'), ['shared', 'SG', 'SG Singapore · shared']);
+  assert.deepStrictEqual(of('/spl/sg/pay', '/pay'), ['prefix', 'SG', 'SG Singapore']);
+  assert.strictEqual(of('/spl/accounts/my', '/accounts/{accountId}'), null);  // a value, not a country
+  assert.deepStrictEqual(of('/sg/my/profile', '/my/profile'), ['prefix', 'SG', 'SG Singapore']);
+  assert.deepStrictEqual(of('', '/sg/pay'), ['only', 'SG', 'SG Singapore only']);  // no API: what the path says
+  assert.deepStrictEqual(['/vn/pay', '/{countryCode}/pay', '/{id}/pay', '/pay'].map(p => (C.ofPath(p, codes) || {}).scope), ['only', 'shared', undefined, undefined]);
+  assert.deepStrictEqual(['/sg/pay', '/{country}/pay'].map(p => C.ofPath(p, new Map())), [null, null]);
+});
+
+test('route files for a country: by file name or folder, picked for the country of the API', () => {
+  const C = require('../public/shared/country');
+  const { codes } = C.parseCodes(C.DEFAULT);
+  const r = 'src/main/resources/routes/';
+  assert.deepStrictEqual(['payment-id.xml', 'payment-my.xml', 'payment-id-v2.xml', 'payment_SG.xml', 'sg.payment.xml', 'payment-sg-my.xml', 'payment.xml', 'paymentId.xml', 'idle-v2.xml', 'id/payment.xml', 'id/payment-my.xml']
+    .map(f => C.ofFile(r + f, codes).join()), ['ID', 'MY', 'ID', 'SG', 'SG', 'SG,MY', '', '', '', 'ID', 'MY']);
+  assert.deepStrictEqual(C.ofFile('src/main/java/com/my/pay.xml', codes), []);  // only folders under resources
+  const files = ['payment.xml', 'payment-id.xml', 'payment-my.xml', 'payment-id-v2.xml'];
+  const pick = (code, list = files) => { const p = C.pickFiles(list, f => f, code, codes); return [p.use, p.left, p.others]; };
+  assert.deepStrictEqual(pick('ID'), [['payment-id.xml', 'payment-id-v2.xml', 'payment.xml'], ['payment-my.xml'], false]);
+  assert.deepStrictEqual(pick('SG'), [['payment.xml'], ['payment-id.xml', 'payment-my.xml', 'payment-id-v2.xml'], false]);
+  assert.deepStrictEqual(pick('SG', ['payment-id.xml']), [['payment-id.xml'], [], true]);
+  assert.deepStrictEqual(pick(''), [['payment.xml'], ['payment-id.xml', 'payment-my.xml', 'payment-id-v2.xml'], false]);  // a regional API
+  assert.deepStrictEqual(pick('', ['payment-id.xml']), [['payment-id.xml'], [], true]);
+  assert.deepStrictEqual(pick(null), [files, [], false]);  // no API
+
+  // A call goes to the route of the country, whatever the order of the files.
+  const xml = msg => `<routes><route id="audit"><from uri="direct:audit"/><log message="${msg}"/></route></routes>`;
+  const all = [[0, 'MY'], [1, 'ID'], [2, '']].map(([file, c]) => ({ route: Camel.parseRoutes(xml(c))[0], file, c }));
+  const follow = code => Camel.followRoutes({ steps: [{ kind: 'to', target: 'direct:audit', line: 1, children: [] }] }, all, 9, undefined, x => (x.c === code ? 0 : x.c ? 2 : 1)).steps[0].follow.file;
+  assert.deepStrictEqual(['MY', 'ID', 'SG'].map(follow), [0, 1, 2]);
+});
+
+test('an Endpoint file for a country, by a folder named after it', () => {
+  const C = require('../public/shared/country');
+  const { codes } = C.parseCodes(C.DEFAULT + ', hk=Hong Kong');
+  const j = 'src/main/java/com/acme/endpoint/';
+  const folder = p => (C.ofFolder(p, codes) || {}).code;
+  assert.deepStrictEqual(['sg/PayEndpoint.java', 'Vietnam/PayEndpoint.java', 'indonesia/v2/PayEndpoint.java', 'hong_kong/PayEndpoint.java', 'PayEndpoint.java', 'sgpay/PayEndpoint.java', 'sg/vn/PayEndpoint.java'].map(p => folder(j + p)),
+    ['SG', 'VN', 'ID', 'HK', undefined, undefined, 'VN']);
+  assert.deepStrictEqual(C.ofFile('src/main/resources/routes/singapore/pay.xml', codes), ['SG']);
+  const of = (api, path, file, paths) => { const c = C.ofEndpoint(api, path, codes, paths, j + file); return c && [c.scope, c.code, C.label(c)]; };
+  assert.deepStrictEqual(of('/spl/pay', '/pay', 'sg/PayEndpoint.java'), ['file', 'SG', 'SG Singapore only']);  // no country in the API
+  assert.deepStrictEqual(of('/spl/sg/pay', '/pay', 'singapore/PayEndpoint.java'), ['file', 'SG', 'SG Singapore only']);
+  assert.deepStrictEqual(of('/spl/sg/pay', '/{country}/pay', 'sg/PayEndpoint.java'), ['file', 'SG', 'SG Singapore only']);
+  assert.deepStrictEqual(of('/spl/vn/pay', '/pay', 'sg/PayEndpoint.java'), ['mismatch', 'VN', 'VN Vietnam']);
+  assert.deepStrictEqual(of('/spl/vn/pay', '/vn/pay', 'sg/PayEndpoint.java'), ['only', 'VN', 'VN Vietnam only']);  // the path says more
+  assert.strictEqual(of('/spl/pay', '/pay', 'PayEndpoint.java'), null);
+});
+
+test('API and Controller files for a country, by a folder named after it', () => {
+  const C = require('../public/shared/country');
+  const { findApiFiles } = require('../public/shared/java');
+  const { codes } = C.parseCodes(C.DEFAULT);
+  const row = (file, supers = []) => ({ type: file.split('/').pop(), name: 'pay', file: `com/acme/api/${file}.java`, project: 'P', repo: 'r', level: 0, supers });
+  const apis = ['PaymentApi', 'sg/SgPaymentApi', 'vietnam/PaymentApi', 'sg/OtherApi'].map(f => row(f));
+  const ctls = [row('PaymentApiController'), row('sg/SgPaymentApiController', ['SgPaymentApi']), row('vietnam/PaymentApiController')];
+  const find = (code, a = apis, c = ctls, ep = 'com/acme/endpoint/PaymentEndpoint.java') => {
+    const f = findApiFiles(a, c, ['pay'], 'PaymentEndpoint', { rank: r => C.folderRank(r.file, code, codes), plain: (w, r) => C.plainWord(w, r ? r.file : ep, codes) });
+    return [f.api, f.controller].map(x => x && (x.row ? [x.row.file.replace('com/acme/api/', ''), x.sure] : x.several.length));
+  };
+  assert.deepStrictEqual(find('SG'), [['sg/SgPaymentApi.java', true], ['sg/SgPaymentApiController.java', true]]);
+  assert.deepStrictEqual(find('VN'), [['vietnam/PaymentApi.java', true], ['vietnam/PaymentApiController.java', true]]);
+  assert.deepStrictEqual(find('TH'), [['PaymentApi.java', true], ['PaymentApiController.java', true]]);  // regional
+  assert.deepStrictEqual(find(''), find('TH'));
+  assert.deepStrictEqual(find('TH', [apis[1]], []), [['sg/SgPaymentApi.java', false], null]);  // only for another country: not sure
+  assert.deepStrictEqual(find('TH', [apis[1], apis[2]], []), [2, null]);
+  assert.deepStrictEqual(['sgpayment', 'paymentsingapore', 'sg', 'payment'].map(w => C.plainWord(w, 'api/sg/X.java', codes)), ['payment', 'payment', 'sg', 'payment']);
+  assert.strictEqual(C.plainWord('sgpayment', 'api/X.java', codes), 'sgpayment');
+});
+
+test('the Command file for a country, by a folder named after it', () => {
+  const C = require('../public/shared/country');
+  const { handlerFile, handlerFiles } = require('../public/shared/location');
+  const { codes } = C.parseCodes(C.DEFAULT);
+  const ctl = 'src/main/java/com/acme/api/PayController.java';
+  const impl = 'src/main/java/com/acme/processing/impl/';
+  const files = [impl + 'sg/PayCommand.java', impl + 'PayCommand.java', 'src/main/java/com/acme/vietnam/PayCommand.java', 'src/test/java/com/acme/th/PayCommand.java'];
+  assert.deepStrictEqual(handlerFiles(files, ctl, 'PayCommand'), [files[1], files[0], files[2]]);
+  const find = (code, list = files) => handlerFile(list, ctl, 'PayCommand', p => C.folderRank(p, code, codes));
+  assert.deepStrictEqual(['SG', 'VN', 'TH', '', null].map(c => find(c).file), [files[0], files[2], files[1], files[1], files[1]]);
+  assert.deepStrictEqual(find('TH', [files[0]]), { file: files[0] });  // only for another country
+  assert.deepStrictEqual(find('SG', ['a/sg/PayCommand.java', 'b/sg/PayCommand.java', impl + 'PayCommand.java']), { several: ['a/sg/PayCommand.java', 'b/sg/PayCommand.java'] });
+  assert.deepStrictEqual(find('SG', ['a/sg/PayCommand.java', files[0]]), { file: files[0] });  // under the usual folder
+  assert.strictEqual(find('SG', []), null);
+});
+
+test('offline copy: build merges the parts of a repository, parse reads it back', () => {
+  const Off = require('../public/shared/offline');
+  const data = Off.build({ bitbucket: 'https://bb.example', repos: [
+    { project: 'PAY', repo: 'pay-api', folder: 'src/main', files: ['src/main/A.java'], texts: new Map([['src/main/A.java', 'class A {}']]), lists: { ep: { rows: [1] } }, pulled: '2026-01-01' },
+    { project: 'PAY', repo: 'pay-api', folder: '', files: ['src/main/A.java', 'pom.xml'], texts: { 'pom.xml': '<p/>' }, lists: { rm: { rows: [] } }, base: 'PAY/core', pulled: '2026-01-02' },
+    { project: 'PAY', repo: 'core', folder: '', files: ['B.java'], texts: {} },
+  ] }, new Date('2026-12-26T10:00:00Z'));
+  assert.equal(data.format, Off.FORMAT);
+  assert.equal(data.repositories.length, 2);
+  const pay = data.repositories[0];
+  assert.deepEqual(pay.folders, ['']);
+  assert.deepEqual(pay.files, ['pom.xml', 'src/main/A.java']);
+  assert.deepEqual(Object.keys(pay.texts).sort(), ['pom.xml', 'src/main/A.java']);
+  assert.deepEqual(Object.keys(pay.lists).sort(), ['ep', 'rm']);
+  assert.equal(pay.base, 'PAY/core');
+  assert.equal(pay.pulled, '2026-01-02');
+  const back = Off.parse(JSON.stringify(data));
+  assert.equal(back.bitbucket, 'https://bb.example');
+  assert.equal(back.repos[0].texts.get('src/main/A.java'), 'class A {}');
+  assert.throws(() => Off.parse('nope'), /not JSON/);
+  assert.throws(() => Off.parse('{"format":"x"}'), /not an EnterpriseZline offline copy/);
+  assert.throws(() => Off.parse(JSON.stringify({ ...data, version: 99 })), /newer/);
+  assert.throws(() => Off.parse(JSON.stringify({ ...data, repositories: [] })), /no repositories/);
+});
+
+test('offline copy: file lists, folder listings and the file name', () => {
+  const Off = require('../public/shared/offline');
+  const files = ['a/b/X.java', 'a/b/c/Y.java', 'a/Z.xml', 'top.txt'];
+  assert.deepEqual(Off.filesIn(files, 'a/b'), ['a/b/X.java', 'a/b/c/Y.java']);
+  assert.deepEqual(Off.filesIn(files, ''), files);
+  assert.deepEqual(Off.namesInFolder(files, 'a/b'), ['X.java']);
+  assert.deepEqual(Off.namesInFolder(files, ''), ['top.txt']);
+  assert.equal(Off.key('PAY', 'Pay-API'), 'pay/pay-api');
+  const at = new Date(2026, 11, 26, 9, 5);
+  assert.equal(Off.fileName([{ repo: 'pay-api' }], at), 'EnterpriseZline-pay-api-20261226-0905.ecomz.json');
+  assert.equal(Off.fileName([{ repo: 'a' }, { repo: 'b' }], at), 'EnterpriseZline-2-repositories-20261226-0905.ecomz.json');
+  assert.ok(Off.CODE_FILE.test('A.java') && Off.CODE_FILE.test('x.vm') && !Off.CODE_FILE.test('logo.png'));
+});
+
+test('excel: writeXlsx and readSheets round-trip, with a hidden sheet and long cells cut at the limit', async () => {
+  const XL = require('../public/shared/excel');
+  const bytes = await XL.writeXlsx([
+    { name: 'Routes: all [x]', rows: [['Route Id', 'Line'], ['a & <b> "c"', 12], ['two\nlines', ''], ['x'.repeat(40000)]] },
+    { name: 'data', rows: [['{"k":1}']], header: false, hidden: true },
+  ]);
+  const sheets = await XL.readSheets(bytes);
+  assert.deepEqual(sheets.map(s => [s.name, s.hidden]), [['Routes  all  x', false], ['data', true]]);
+  assert.deepEqual(sheets[0].rows.slice(0, 3), [['Route Id', 'Line'], ['a & <b> "c"', '12'], ['two\nlines']]);
+  assert.equal(sheets[0].rows[3][0].length, XL.MAX_CELL);
+  assert.deepEqual(await XL.readXlsx(bytes), sheets[0].rows);
+});
+
+test('offline copy: one repository as a workbook, loaded back', async () => {
+  const XL = require('../public/shared/excel');
+  const Off = require('../public/shared/offline');
+  const long = 'y'.repeat(65000);
+  const sheets = Off.workbook({ bitbucket: 'https://bb.example', tables: [{ name: 'Routes', about: 'routes', rows: [['Route Id'], ['r1'], ['r2']] }],
+    repo: { project: 'PAY', repo: 'pay-api', folder: '', base: 'PAY/core', pulled: '2026-12-26T01:00:00.000Z', files: ['A.java', 'big.xml', 'pom.xml'],
+      texts: new Map([['A.java', 'class A {}\n'], ['big.xml', long]]), lists: { ep: { project: 'PAY', repo: 'pay-api', rows: [{ path: '/x' }] } } } });
+  assert.deepEqual(sheets.map(s => s.name), ['Summary', 'Routes', 'Code', Off.DATA_SHEET]);
+  assert.ok(sheets[3].hidden);
+  assert.deepEqual(sheets[2].rows.map(r => r.slice(0, 3)), [['File path', 'Part', 'Lines'], ['A.java', '', 2], ['big.xml', '1 of 3', 1], ['big.xml', '2 of 3', ''], ['big.xml', '3 of 3', '']]);
+  assert.ok(sheets[0].rows.some(r => r[0] === 'Routes' && r[1] === 2));
+  const copy = Off.parse(Off.fromSheets(await XL.readSheets(await XL.writeXlsx(sheets))));
+  const r = copy.repos[0];
+  assert.equal(copy.bitbucket, 'https://bb.example');
+  assert.deepEqual([r.project, r.repo, r.base, r.files], ['PAY', 'pay-api', 'PAY/core', ['A.java', 'big.xml', 'pom.xml']]);
+  assert.equal(r.texts.get('big.xml'), long);
+  assert.equal(r.texts.get('A.java'), 'class A {}\n');
+  assert.deepEqual(r.lists.ep.rows, [{ path: '/x' }]);
+  assert.throws(() => Off.fromSheets([{ name: 'Sheet1', rows: [] }]), /not an EnterpriseZline export/);
 });

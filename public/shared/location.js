@@ -138,6 +138,27 @@
     return [...(i >= 0 ? segs.slice(0, i) : segs), 'processing', 'impl'].join('/');
   }
 
+  // The files that can be a Controller's handler class (a Command): those of its name, tests left out, the one in the
+  // Controller's usual Command folder (commandPathFrom) first.
+  function handlerFiles(files, controllerFilePath, className) {
+    const usual = `${commandPathFrom(controllerFilePath)}/${className}.java`;
+    const named = files.filter(p => p !== usual && (p === `${className}.java` || p.endsWith(`/${className}.java`)) && !isTestFile(p));
+    return files.includes(usual) ? [usual, ...named] : named;
+  }
+
+  // Which of them: those that suit the country traced best (rank(path), see Country.folderRank), of these the one in the
+  // usual folder, else the only one under it, else the only one: { file } | { several: [files] } | null.
+  function handlerFile(files, controllerFilePath, className, rank = () => 0) {
+    const folder = commandPathFrom(controllerFilePath);
+    const all = handlerFiles(files, controllerFilePath, className);
+    const lowest = Math.min(...all.map(rank));
+    const best = all.filter(p => rank(p) === lowest);
+    if (best.includes(`${folder}/${className}.java`)) return { file: `${folder}/${className}.java` };
+    const under = best.filter(p => p.startsWith(`${folder}/`));
+    const hits = under.length === 1 ? under : best;
+    return hits.length === 1 ? { file: hits[0] } : hits.length ? { several: hits } : null;
+  }
+
   // The REST URL listing every file under a folder (all levels), first page. where: { project, repo, ref, folder }.
   // Bitbucket Server: /files (paths relative to the folder); Cloud: /src with max_depth (full paths).
   function fileListUrl(where, cfg) {
@@ -401,7 +422,7 @@
 
   const api = {
     resolveLocation, buildFileUrl, commandPathFrom, loginCheckUrl, responseProblem, isCloud, LocationError,
-    hasWildcard, globToRegExp, folderListUrl, parseFolderListing, javaPathFor, javaFinder, fileListUrl, parseFileList, filesInFolders, helperFolders, isTestFile, templateName, templateFinder,
+    hasWildcard, globToRegExp, folderListUrl, parseFolderListing, javaPathFor, javaFinder, handlerFile, handlerFiles, fileListUrl, parseFileList, filesInFolders, helperFolders, isTestFile, templateName, templateFinder,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZLocation = api;

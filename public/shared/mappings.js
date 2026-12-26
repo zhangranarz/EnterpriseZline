@@ -167,8 +167,16 @@ function createMapper({ files, read }) {
     return named.find(x => paramTypes(x).join() === want.join()) || named.find(fits) || null;
   }
 
+  // The declared method (Java.declaredMethods) of that name around a line of a file, or undefined.
+  function signatureOf(file, name, line) {
+    const m = file.methods.find(x => x.name === name && x.startLine <= line && line <= x.endLine);
+    file.declared = file.declared || Java.declaredMethods(file.src);
+    return m && file.declared.find(d => d.nameAt === m.nameAt);
+  }
+
   // The endpoints of the types in one file: { rows, covers }. A row: { methods, path, cls, method, line,
-  // file, via } with via '' | 'constant' | 'inherited' | 'constant, inherited'. decl: the id of a mapping on an
+  // file, returns, types, via } with returns and types: the method's return type and parameter types as written, as in
+  // Java.declaredMethods; via '' | 'constant' | 'inherited' | 'constant, inherited'. decl: the id of a mapping on an
   // interface or abstract class; covers: the ids of those that a class here implements.
   async function rowsOf(path) {
     const file = await parse(path);
@@ -191,9 +199,10 @@ function createMapper({ files, read }) {
         break;
       }
       const add = (m, raw, where, method, line, inherited, decl) => {
+        const { returns = '', types = [] } = signatureOf(where, method, line) || {};
         const constant = JSON.stringify([bases, m.paths]) !== JSON.stringify([baseFrom ? baseFrom.bases : null, raw ? raw.paths : m.paths]);
         const via = [constant && 'constant', (inherited || baseInherited) && 'inherited'].filter(Boolean).join(', ');
-        for (const p of Java.joinPaths(bases, m.paths)) rows.push({ methods: m.methods.join(', '), path: p, cls: type.name, method, line, file: where.path, via, ...(decl ? { decl } : {}) });
+        for (const p of Java.joinPaths(bases, m.paths)) rows.push({ methods: m.methods.join(', '), path: p, cls: type.name, method, line, file: where.path, returns, types, via, ...(decl ? { decl } : {}) });
       };
       const rawOf = (t, m) => t && t.mapped.find(x => x.at === m.at);
 
@@ -227,6 +236,34 @@ function createMapper({ files, read }) {
       }
     }
     return { rows, covers };
+  }
+
+  // The methods a Controller file declares (Java.declaredMethods), each with supers (the types its class
+  // extends or implements), handlers
+  // ([{ kind, handler, more, text }], see Java.methodHandlers) and mapping: null or { methods, paths (as written on the method, constants
+  // filled in), full (with the class's path), from: the interface or parent class it is written on, or '' }.
+  async function controllerMethods(path) {
+    const file = await parse(path);
+    if (!file) return null;
+    const handlers = await evaluate(c => Java.methodHandlers(file.src, c), file);
+    const types = await mapped(file);
+    const out = [];
+    for (const d of Java.declaredMethods(file.src)) {
+      const ref = { file, type: types.find(t => t.qualified === d.type) };
+      const method = file.methods.find(x => x.nameAt === d.nameAt);
+      let mapping = null;
+      let bases = null;
+      for (const r of [ref, ...await parentsOf(ref)]) {
+        const t = r === ref ? ref.type : (await mapped(r.file)).find(x => x.qualified === r.type.qualified);
+        bases = bases || t.bases;
+        const own = r === ref ? method : sameMethod(methodsOf(r), method);
+        const m = !mapping && own && t.mapped.find(x => x.methodName === own.name && own.startLine <= x.declLine && x.declLine <= own.endLine);
+        if (m) mapping = { methods: m.methods, paths: m.paths, from: r === ref ? '' : t.name };
+      }
+      if (mapping) mapping.full = Java.joinPaths(bases, mapping.paths);
+      out.push({ ...d, supers: ref.type.supers, handlers: handlers.filter(x => x.from <= d.nameAt && d.nameAt < x.to).map(({ from, to, ...h }) => h), mapping });
+    }
+    return out;
   }
 
   // ---- Components ----
@@ -327,9 +364,12 @@ function createMapper({ files, read }) {
     return out;
   }
 
+  // Those that suit the country traced best: rank(path), 0 the best (see Country.folderRank).
+  const nearest = (list, pathOf, rank) => { const n = Math.min(...list.map(x => rank(pathOf(x)))); return list.filter(x => rank(pathOf(x)) === n); };
+
   // A class by its simple name, when the repository has exactly one.
-  async function onlyClass(name) {
-    const paths = byName.get(name + '.java') || [];
+  async function onlyClass(name, rank = () => 0) {
+    const paths = nearest(byName.get(name + '.java') || [], p => p, rank);
     const file = paths.length === 1 ? await parse(paths[0]) : null;
     const type = file && file.types.find(t => t.qualified === name);
     return type ? { file, type } : null;
@@ -342,7 +382,8 @@ function createMapper({ files, read }) {
   //   'name':  XxxEndpoint -> XxxApi and XxxController, when they have such a method.
   // Returns { api, controller, several }: each of the first two null or { path, cls, how };
   // several: class names when more than one fits and none is chosen.
-  async function behindEndpoint(path, names, beans = []) {
+  // rank(path): of several classes that fit, those with the lowest are used.
+  async function behindEndpoint(path, names, beans = [], rank = () => 0) {
     const file = await parse(path);
     const found = { api: null, controller: null, several: [] };
     const type = file && (file.types.find(t => t.kind && hasMethod({ file, type: t }, names)) || null);
@@ -359,6 +400,7 @@ function createMapper({ files, read }) {
       if (found.controller) return;
       let impls = (await implementersOf(ref)).filter(x => x.file.path !== path);
       if (impls.length > 1) { const named = impls.filter(x => /Controller/.test(x.type.name)); if (named.length) impls = named; }
+      impls = nearest(impls, x => x.file.path, rank);
       if (impls.length === 1) set('controller', impls[0], how);
       else if (impls.length) found.several = impls.map(x => x.type.name);
     };
@@ -372,17 +414,17 @@ function createMapper({ files, read }) {
 
     for (const b of beans) {
       if (found.controller) break;
-      const ref = b.cls ? await byFullName(b.cls.split('$')[0], path) : await onlyClass(b.name.charAt(0).toUpperCase() + b.name.slice(1));
+      const ref = b.cls ? await byFullName(b.cls.split('$')[0], path) : await onlyClass(b.name.charAt(0).toUpperCase() + b.name.slice(1), rank);
       if (ref && hasMethod(ref, names)) await pair(ref, 'route');
     }
 
     const stem = type.name.replace(/(RestEndpoint|Endpoint|RestResource|Resource|Rest)$/, '');
     if (stem !== type.name && stem) {
       for (const n of [`${stem}Controller`, `${stem}ApiController`, `${stem}ControllerImpl`, `${stem}ApiImpl`]) {
-        const ref = found.controller ? null : await onlyClass(n);
+        const ref = found.controller ? null : await onlyClass(n, rank);
         if (ref && isConcrete(ref.type) && hasMethod(ref, names)) await pair(ref, 'name');
       }
-      const api = found.api ? null : await onlyClass(`${stem}Api`);
+      const api = found.api ? null : await onlyClass(`${stem}Api`, rank);
       if (api && api.type.kind === 'interface' && hasMethod(api, names)) set('api', api, 'name');
     }
     if (found.controller) found.several = [];
@@ -401,7 +443,7 @@ function createMapper({ files, read }) {
     });
   }
 
-  return { rowsOf, merge, componentsOf, behindEndpoint };
+  return { rowsOf, merge, componentsOf, controllerMethods, behindEndpoint };
 }
 
 const api = { createMapper };

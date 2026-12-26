@@ -10,8 +10,23 @@
   <header>
     <h1>EnterpriseZline</h1>
     <div class="tabs" role="tablist" aria-label="EnterpriseZline">
-      <button id="tab-api" class="tab" role="tab" type="button" aria-controls="panel-api" aria-selected="true">Enterprise</button>
-      <button id="tab-repo" class="tab" role="tab" type="button" aria-controls="panel-repo" aria-selected="false" tabindex="-1">Repository</button>
+      <button id="tab-repo" class="tab" role="tab" type="button" aria-controls="panel-repo" aria-selected="false" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v15H7.5A2.5 2.5 0 0 0 5 19.5v-15Z"/>
+          <path d="M5 19.5A2.5 2.5 0 0 0 7.5 22H19v-5"/>
+          <path d="M9 7h6M9 10.5h4"/>
+        </svg>
+        <span>Repository</span>
+      </button>
+      <button id="tab-api" class="tab" role="tab" type="button" aria-controls="panel-api" aria-selected="true">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="3" y="3" width="7" height="6" rx="1.5"/>
+          <rect x="14" y="15" width="7" height="6" rx="1.5"/>
+          <path d="M6.5 9v3.5a2 2 0 0 0 2 2H14"/>
+          <path d="m11.5 12 2.5 2.5-2.5 2.5"/>
+        </svg>
+        <span>Enterprise Trace</span>
+      </button>
       <button id="tab-settings" class="tab" role="tab" type="button" aria-controls="panel-settings" aria-selected="false" tabindex="-1">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
@@ -32,6 +47,7 @@
             <input id="api" name="api" placeholder="/spl-banking/enq/customer/portfolio/12345" autocomplete="off">
             <button id="find-ep" type="button" title="Find the Endpoint file for this API in the Endpoint index (made by the Repository tab)">Find Endpoint</button>
           </div>
+          <div id="api-country" class="api-country" role="status" hidden></div>
           <div id="find-ep-result" class="find-result" hidden></div>
         </div>
         <!-- One collapsible section holding the Endpoint, Route, APIController and Command boxes (from #part-template) -->
@@ -47,7 +63,7 @@
 
       <section id="result" hidden>
         <!-- Results in sub-tabs (Process, Route, Endpoint, APIController), some with sub-sub-tabs; the code panes go in their slots -->
-        <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise results">
+        <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise Trace results">
           <button type="button" class="subtab" role="tab" data-ec="process" aria-controls="ec-process" aria-selected="false" tabindex="-1">Process</button>
           <button type="button" class="subtab" role="tab" data-ec="route" aria-controls="ec-route" aria-selected="false" tabindex="-1">Route</button>
           <button type="button" class="subtab" role="tab" data-ec="endpoint" aria-controls="ec-endpoint" aria-selected="false" tabindex="-1">Endpoint</button>
@@ -137,6 +153,12 @@
     </section>
 
     <section id="panel-repo" class="panel" role="tabpanel" aria-labelledby="tab-repo" hidden>
+      <!-- Two tabs: "Source" (which repository to pull) and "Results" (the repositories pulled this session and their results) -->
+      <div id="repo-tabs" class="subtabs repo-tabs" role="tablist" aria-label="Repository">
+        <button type="button" class="subtab" role="tab" id="rtab-pull" data-rtab="pull" aria-controls="repo-pull" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg> Source</button>
+        <button type="button" class="subtab" role="tab" id="rtab-pulled" data-rtab="pulled" aria-controls="repo-pulled-tab" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg> Results <span class="subtab-count" id="rtab-pulled-count" hidden></span></button>
+      </div>
+      <div id="repo-pull" class="repo-tab" data-rtab="pull" role="tabpanel" aria-labelledby="rtab-pull">
       <form id="repo-form" class="card">
         <!-- URL / Project / Repository (and an optional Path to scan only part of it), built from #part-template -->
         <div id="repo-box"></div>
@@ -153,11 +175,32 @@
           <span id="repo-status" role="status"></span>
         </div>
       </form>
-      <!-- After a Pull: one sub-tab each for Folders, Endpoints, Routes and Beans (only the chosen one shows) -->
+      </div>
+      <div id="repo-pulled-tab" class="repo-tab" data-rtab="pulled" role="tabpanel" aria-labelledby="rtab-pulled" hidden>
+      <div class="card">
+        <p id="repo-none" class="note">Nothing pulled yet: pick a repository under <button type="button" class="link" data-rtab="pull">Source</button> and click Pull from Bitbucket.</p>
+        <p id="pulled-status" role="status" hidden></p>
+        <!-- Every repository pulled this session: a click shows it again; Export writes them to Excel files -->
+        <div id="repo-pulled" class="pulled" hidden>
+          <span class="pulled-label">Pulled:</span>
+          <span id="repo-pulled-list" role="group" aria-label="Repositories pulled this session"></span>
+          <button id="repo-export" type="button" aria-expanded="false" aria-controls="repo-export-box" title="Save each repository to an Excel file: one sheet per list, and the code, also for Enterprise Trace when Bitbucket is down">Export…</button>
+        </div>
+        <div id="repo-export-box" class="export-box" hidden>
+          <div id="export-what" class="note"></div>
+          <label id="export-all-label" class="check"><input id="export-all" type="checkbox" checked> <span id="export-all-text"></span></label>
+          <div class="actions">
+            <button id="export-go" type="button">Download</button>
+            <span id="export-status" role="status"></span>
+          </div>
+          <p class="note">Your browser may ask once to allow several downloads. The files hold the code of these repositories: keep them as safe as a checkout, never in a public place.</p>
+        </div>
+      </div>
+      <!-- After a Pull: one sub-tab each for Folders, Endpoints, Routes, Components and Template (only the chosen one shows) -->
       <div id="repo-subs" hidden>
         <div id="repo-subtabs" class="subtabs" role="tablist" aria-label="Repository results">
           <button type="button" class="subtab" role="tab" id="sub-folders" data-sub="folders" aria-controls="repo-result" aria-selected="false" tabindex="-1">Folders <span class="subtab-count" id="sub-folders-count"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="ep-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count"></span></button>
+          <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="eps-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count" title="Mappings in the Endpoint files"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-routes" data-sub="routes" aria-controls="rm-result" aria-selected="false" tabindex="-1">Routes <span class="subtab-count" id="sub-routes-count"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-beans" data-sub="beans" aria-controls="bm-result" aria-selected="false" tabindex="-1">Components <span class="subtab-count" id="sub-beans-count" title="Beans in the XML files"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-templates" data-sub="templates" aria-controls="tm-result" aria-selected="false" tabindex="-1">Template <span class="subtab-count" id="sub-templates-count"></span></button>
@@ -168,25 +211,70 @@
             <input id="repo-filter" type="search" placeholder="Filter file names" aria-label="Filter file names" autocomplete="off">
             <button id="repo-expand" type="button">Expand all</button>
             <button id="repo-hide" type="button">Hide all</button>
+            <button id="repo-copy" type="button" hidden>Copy</button>
           </span>
         </div>
+        <div id="repo-nature" class="country-filter" role="group" aria-label="Show the files of a nature" hidden></div>
         <div id="repo-tree" class="repo-tree"></div>
       </section>
-      <section id="ep-result" class="card repo-sub" data-sub="endpoints" role="tabpanel" aria-labelledby="sub-endpoints">
-        <div class="card-title rf-title">Endpoints <span id="ep-state" class="state"></span>
-          <span class="rf-all">
-            <span class="ep-folder-label">Java files under folders</span>
-            <input id="ep-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: pay* (names starting with pay), base/rest (folders in a row), *Endpoint.java (file names, in any folder)" placeholder="endpoint, endpoints, controller, …" autocomplete="off">
-            <button id="ep-go" type="button">Map endpoints</button>
-            <button id="ep-copy" type="button" hidden>Copy</button>
-          </span>
+      <section id="eps-result" class="card repo-sub" data-sub="endpoints" role="tabpanel" aria-labelledby="sub-endpoints">
+        <!-- Sub-sub-tabs: Endpoint File (API path -> Endpoint method), API File and Controller (files by name) -->
+        <div id="ep-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Endpoints">
+          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="endpoint" aria-controls="ep-result" aria-selected="true" tabindex="0">Endpoint File <span class="subtab-count" id="sub-epfile-count"></span></button>
+          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="api" aria-controls="af-result" aria-selected="false" tabindex="-1">API File <span class="subtab-count" id="sub-apis-count"></span></button>
+          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="controller" aria-controls="cf-result" aria-selected="false" tabindex="-1">Controller <span class="subtab-count" id="sub-controllers-count"></span></button>
         </div>
-        <p id="ep-note" class="note" hidden></p>
-        <div class="table-wrap">
-          <table id="ep-table" hidden>
-            <thead><tr><th>HTTP</th><th>Path</th><th>Endpoint</th><th>File</th><th></th></tr></thead>
-            <tbody></tbody>
-          </table>
+        <div id="ep-result" class="bm-sub" data-bmsub="endpoint" role="tabpanel">
+          <div class="card-title rf-title">Endpoint File <span id="ep-state" class="state"></span>
+            <span class="rf-all">
+              <span class="ep-folder-label">Java files under folders</span>
+              <input id="ep-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: pay* (names starting with pay), base/rest (folders in a row), *Endpoint.java (file names, in any folder)" placeholder="endpoint, endpoints, controller, …" autocomplete="off">
+              <button id="ep-go" type="button">Map endpoints</button>
+              <button id="ep-copy" type="button" hidden>Copy</button>
+            </span>
+          </div>
+          <p id="ep-note" class="note" hidden></p>
+          <div id="ep-country" class="country-filter" role="group" aria-label="Show the mappings of a country" hidden></div>
+          <div class="table-wrap">
+            <table id="ep-table" hidden>
+              <thead><tr><th>HTTP</th><th>API path</th><th>Country</th><th>Endpoint</th><th>Request</th><th>Response</th><th>File</th><th>File path</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="af-result" class="bm-sub" data-bmsub="api" role="tabpanel" hidden>
+          <div class="card-title rf-title">API File <span id="af-state" class="state"></span>
+            <span class="rf-all">
+              <span class="ep-folder-label">Java files under folders</span>
+              <input id="af-folder" aria-label="Folders and file names, separated by commas" title="api/*Api.java: the files with such a name in a folder named api, or any folder under it. Also: api (every Java file there), *Api.java (in any folder). Separate several with commas." placeholder="api/*Api.java" autocomplete="off">
+              <button id="af-go" type="button">Find files</button>
+              <button id="af-copy" type="button" hidden>Copy</button>
+            </span>
+          </div>
+          <p id="af-note" class="note" hidden></p>
+          <div class="table-wrap">
+            <table id="af-table" hidden>
+              <thead><tr><th>API Method</th><th>Country</th><th>Request</th><th>Response</th><th>File</th><th>File path</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="cf-result" class="bm-sub" data-bmsub="controller" role="tabpanel" hidden>
+          <div class="card-title rf-title">Controller <span id="cf-state" class="state"></span>
+            <span class="rf-all">
+              <span class="ep-folder-label">Java files under folders</span>
+              <input id="cf-folder" aria-label="Folders and file names, separated by commas" title="api/*ApiController.java: the files with such a name in a folder named api, or any folder under it. Also: api (every Java file there), *ApiController.java (in any folder). Separate several with commas." placeholder="api/*ApiController.java" autocomplete="off">
+              <button id="cf-go" type="button">Find files</button>
+              <button id="cf-copy" type="button" hidden>Copy</button>
+            </span>
+          </div>
+          <p id="cf-note" class="note" hidden></p>
+          <div class="table-wrap">
+            <table id="cf-table" hidden>
+              <thead><tr><th>API Method</th><th>Country</th><th>Handler</th><th>PostMapping</th><th>File</th><th>File path</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </section>
       <section id="rm-result" class="card repo-sub" data-sub="routes" role="tabpanel" aria-labelledby="sub-routes">
@@ -201,7 +289,7 @@
         <p id="rm-note" class="note" hidden></p>
         <div class="table-wrap">
           <table id="rm-table" hidden>
-            <thead><tr><th>Route Id</th><th>From URI</th><th>File</th></tr></thead>
+            <thead><tr><th>Route Id</th><th>From URI</th><th>Country</th><th>File</th><th>File path</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -218,7 +306,7 @@
         <p id="tm-note" class="note" hidden></p>
         <div class="table-wrap">
           <table id="tm-table" hidden>
-            <thead><tr><th>Template</th><th>Service version</th><th>Used by route</th><th>File path</th><th>File</th></tr></thead>
+            <thead><tr><th>Template file</th><th>Country</th><th>Service version</th><th>Used by route</th><th>File path</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -242,7 +330,7 @@
           <p id="pm-note" class="note" hidden></p>
           <div class="table-wrap">
             <table id="pm-table" hidden>
-              <thead><tr><th>Component</th><th>Class</th><th>File path</th><th>Java file</th></tr></thead>
+              <thead><tr><th>Component</th><th>Country</th><th>Class</th><th>Java file</th><th>File path</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -261,7 +349,7 @@
           <p id="um-note" class="note" hidden></p>
           <div class="table-wrap">
             <table id="um-table" hidden>
-              <thead><tr><th>Component</th><th>Class</th><th>File path</th><th>Java file</th></tr></thead>
+              <thead><tr><th>Component</th><th>Country</th><th>Class</th><th>Java file</th><th>File path</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -282,6 +370,7 @@
           </div>
         </div>
       </section>
+      </div>
       </div>
     </section>
 
@@ -320,6 +409,38 @@
           <span id="conn-status" role="status"></span>
         </div>
       </form>
+      <div class="card">
+        <div class="card-title">Countries</div>
+        <label>
+          <span>Country codes in API paths</span>
+          <input id="countries" autocomplete="off" aria-describedby="countries-note">
+        </label>
+        <p id="countries-note" class="note"></p>
+      </div>
+      <div class="card">
+        <div class="card-title">Offline copy <span id="offline-state" class="state">none loaded</span></div>
+        <p class="note">For when Bitbucket is down: load the Excel files saved with Repository › Export (one per repository; select several at once). Enterprise Trace and Repository then read these repositories from it. It is kept until the page is reloaded.</p>
+        <div class="actions offline-actions">
+          <label class="file-button">
+            <input id="offline-file" type="file" accept=".xlsx,.json" multiple>
+            <span title="Load the Excel files exported from Repository › Export (several at once: a repository and its base)">Load</span>
+          </label>
+          <label class="check"><input id="offline-only" type="checkbox" disabled> Work offline (never ask Bitbucket)</label>
+          <button id="offline-forget" type="button" hidden>Forget</button>
+          <span id="offline-status" role="status"></span>
+        </div>
+        <ul id="offline-list" class="offline-list"></ul>
+        <p id="offline-use" class="note"></p>
+      </div>
+      <div class="card">
+        <div class="card-title">File natures</div>
+        <label>
+          <span>What a file is, by its name: one rule a line, the first that fits wins</span>
+          <textarea id="natures" rows="12" spellcheck="false" autocomplete="off" aria-describedby="natures-note"></textarea>
+        </label>
+        <p id="natures-note" class="note"></p>
+        <button id="natures-reset" type="button">Restore the usual rules</button>
+      </div>
     </section>
   </main>
 
@@ -379,15 +500,20 @@
         </div>
       </div>
       <p class="pane-msg note" hidden></p>
+      <div class="pane-logic" hidden></div>
       <pre class="pane-code"></pre>
     </div>
   </template>
 
   <script src="shared/location.js"></script>
+  <script src="shared/country.js"></script>
   <script src="shared/family.js"></script>
+  <script src="shared/natures.js"></script>
+  <script src="shared/offline.js"></script>
   <script src="shared/template.js"></script>
   <script src="shared/excel.js"></script>
   <script src="shared/java.js"></script>
+  <script src="shared/logic.js"></script>
   <script src="shared/mappings.js"></script>
   <script src="shared/camel.js"></script>
   <script src="shared/diagram.js"></script>

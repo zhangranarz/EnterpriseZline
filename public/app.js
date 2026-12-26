@@ -8,7 +8,13 @@ const Diagram = window.EnterpriseZDiagram;
 const Camel = window.EnterpriseZCamel;
 const Mappings = window.EnterpriseZMappings;
 const Family = window.EnterpriseZFamily;
+const Country = window.EnterpriseZCountry;
 const Template = window.EnterpriseZTemplate;
+const Natures = window.EnterpriseZNatures;
+const Logic = window.EnterpriseZLogic;
+const Off = window.EnterpriseZOffline;
+// The offline copy loaded in Settings (see shared/offline.js): "project/repo" in lower case -> its repository.
+const offline = { repos: new Map(), bitbucket: '', exported: '', name: '', keys: [] };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Remember the last inputs per browser, purely as a convenience.
@@ -22,9 +28,9 @@ const store = {
 const CONN_FIELDS = { baseUrl: 'conn-url', user: 'conn-user' };
 for (const [k, id] of Object.entries(CONN_FIELDS)) $(id).value = store.get(k);
 
-// ---- Tabs: "Enterprise" (pull and match files) and "Settings" (Bitbucket login, Excel list) ----
+// ---- Tabs: "Repository" (lists of a repository), "Enterprise Trace" (pull and match files) and "Settings" (Bitbucket login, Excel list) ----
 
-const TABS = ['api', 'repo', 'settings'];
+const TABS = ['repo', 'api', 'settings'];  // in the order shown
 
 function showTab(name, focusTab = false) {
   for (const t of TABS) {
@@ -43,7 +49,7 @@ $('tab-api').parentElement.addEventListener('keydown', e => {
   const now = TABS.findIndex(t => $('tab-' + t).getAttribute('aria-selected') === 'true');
   showTab(TABS[(now + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length], true);
 });
-// Links such as "Open Settings" in the Enterprise tab.
+// Links such as "Open Settings" in the Enterprise Trace tab.
 document.addEventListener('click', e => {
   const link = e.target.closest('[data-tab]');
   if (link) showTab(link.dataset.tab);
@@ -69,7 +75,7 @@ function updateState() {
   else if (!c.baseUrl || !c.user || !c.password) { el.textContent = 'not logged in'; el.className = 'state'; }
   else { el.textContent = 'not checked yet'; el.className = 'state'; }
 
-  // One-line summary of the Settings at the top of the Enterprise tab.
+  // One-line summary of the Settings at the top of the Enterprise Trace tab.
   const settingsLink = label => ` <button type="button" class="link" data-tab="settings">${label}</button>`;
   if (!c.baseUrl) {
     $('login-summary').innerHTML = '<span class="warn">No Bitbucket server set yet.</span>' + settingsLink('Open Settings');
@@ -78,7 +84,9 @@ function updateState() {
   const login = loggedIn ? `logged in as <b>${esc(c.user)}</b>`
     : !c.user || !c.password ? '<span class="warn">not logged in</span>'
     : 'login not checked yet';
-  $('login-summary').innerHTML = `Bitbucket: <b>${esc(c.baseUrl)}</b> · ${login} ·` + settingsLink('Settings');
+  const n = offline.repos.size;
+  const copy = !n ? '' : ` · <b>offline copy</b>: ${n} repositor${n === 1 ? 'y' : 'ies'}, ${offlineOnly() ? 'working offline' : !c.password ? 'used (no password)' : 'used when Bitbucket can\'t be reached'}`;
+  $('login-summary').innerHTML = `Bitbucket: <b>${esc(c.baseUrl)}</b> · ${login}${copy} ·` + settingsLink('Settings');
 }
 
 function setConnStatus(text, isError = false) {
@@ -442,6 +450,97 @@ for (const k of ['endpointParts', 'project', 'repo', 'location', 'branch', 'pick
 $('api').value = store.get('api');
 $('api').addEventListener('input', () => store.set('api', $('api').value.trim()));
 
+// ---- The country of an API path (/spl/sg/payment), with the codes in Settings ----
+
+const countryCodes = () => Country.parseCodes(store.get('countries') || Country.DEFAULT).codes;
+const countryTag = (c, text = c && Country.label(c)) => (c ? `<span class="ctry ${c.scope || 'unknown'}" title="${esc(Country.meaning(c))}">${esc(text)}</span>` : '');
+// Route files can be for a country too: payment-id.xml, payment-id-v2.xml (Country.ofFile).
+// The country to trace for: that of the API, else that of the file in the Endpoint box (Country.ofFolder): its code,
+// '' for a regional one, null without an API.
+const apiCode = api => (String(api || '').trim() ? (Country.inApi(api, countryCodes()) || Country.ofFolder(endpointPath(), countryCodes()) || {}).code || '' : null);
+function endpointPath() {
+  const c = parts.find(p => p.key === 'endpoint').fileUrls()[0];
+  try { return c ? Loc.resolveLocation(c.url, c.part.cfg(connection())).path : ''; } catch { return ''; }
+}
+// Two mappings of a family are the same one only for the same country.
+const endpointKeysOf = r => Family.endpointKeys(r).map(k => `${(Country.ofFolder(plainPath(r.file), countryCodes()) || {}).code || ''} ${k}`);
+const regionalTag = title => (countryCodes().size ? `<span class="ctry regional" title="${title}">Regional</span>` : noValue('No country codes in Settings'));
+const fileCountries = path => Country.ofFile(path, countryCodes());
+// code: the API's (apiCode), when the tag is about a file used for it.
+function fileCountryTag(path, code = null) {
+  const own = fileCountries(path);
+  if (!own.length) return '';
+  const wrong = code != null && !own.includes(code);
+  const names = own.map(c => countryCodes().get(c) || c).join(', ');
+  return `<span class="ctry ${wrong ? 'other' : 'only'}" title="${esc(`For ${names}, by its file or folder name${wrong ? `; the API is ${code ? `for ${countryCodes().get(code) || code}` : 'regional'}` : ''}`)}">${esc(own.join(', '))}</span>`;
+}
+// The same for a Java file (Endpoint, API, Controller): by a folder named after the country (Country.ofFolder).
+function folderTag(path, code = null) {
+  const c = Country.ofFolder(path, countryCodes());
+  const wrong = c && code != null && c.code !== code;
+  return c ? `<span class="ctry ${wrong ? 'other' : 'only'}" title="${esc(`For ${c.name || c.code}: the file is in the folder "${c.folder}"${wrong ? `; the API is ${code ? `for ${countryCodes().get(code) || code}` : 'regional'}` : ''}`)}">${esc(c.code)}</span>` : '';
+}
+// What makes two routes of a family the same one (Family.routeKeys): only in files for the same countries.
+const routeKeysOf = (r, path) => Family.routeKeys(r).map(k => `${[...fileCountries(path)].sort().join(',')} ${k}`);
+// For messages: there were only files for (other) countries.
+const othersOnlyText = code => (code ? `Only route files for other countries have this method: none is for ${code}, and none is regional.` : 'Only route files for a country have this method: none is regional.');
+// Under the API: its country. found: what the code says about it (Country.ofMatch, null: no country);
+// left out while the code is not known.
+function showApiCountry(found) {
+  const c = found === undefined ? Country.inApi($('api').value, countryCodes()) : found;
+  const regional = !c && !!$('api').value.trim() && countryCodes().size > 0;
+  $('api-country').innerHTML = c ? `${countryTag(c)} ${esc(Country.meaning(c))}` : regional ? `${regionalTag('No country code in the API path')} No country in the API path${found === undefined ? '' : ' or the path of the Endpoint file'}: regional route files first, those for a country as reference.` : '';
+  $('api-country').hidden = !c && !regional;
+}
+// The same, from the Endpoint index: m is the mapping found.
+function showIndexCountry(m) {
+  const same = epIndexes($('conn-url').value).filter(ix => Family.sameRepo(ix, m)).flatMap(ix => ix.rows).filter(r => r.file === m.file && r.cls === m.cls && r.method === m.method);
+  showApiCountry(Country.ofEndpoint($('api').value, m.path, countryCodes(), same.map(r => r.path), m.file));
+}
+$('api').addEventListener('input', () => showApiCountry());
+$('countries').placeholder = Country.DEFAULT;
+$('countries').value = store.get('countries') || Country.DEFAULT;
+function showCountries() {
+  const { codes, bad } = Country.parseCodes($('countries').value.trim() || Country.DEFAULT);
+  $('countries-note').textContent = (codes.size ? `${[...codes].map(([c, name]) => `${c} ${name || '(no name)'}`).join(', ')}. ` : 'No country is marked. ') +
+    (bad.length && codes.size ? `Left out, no two-letter code: ${bad.join(', ')}. ` : '') +
+    'An API path with one of these as a whole part, e.g. /sg/, is marked with the country. Write sg=Singapore, or just sg; separate with commas; empty: the usual list.';
+}
+showCountries();
+showApiCountry();
+$('countries').addEventListener('input', () => {
+  store.set('countries', $('countries').value.trim());
+  showCountries();
+  showApiCountry();
+  if (repoScan && epRows.length) drawEndpointTable(repoScan);
+  if (repoScan && rmRows.length) drawRouteTable(repoScan);
+  apiFileList.draw();
+  controllerFileList.draw();
+  processorList.draw();
+  utilList.draw();
+  drawTemplates();
+});
+
+// ---- Settings › File natures: what a file is by its name (shared/natures.js), shown in Repository › Folders ----
+
+const natureRules = () => Natures.parseRules(store.get('natures')).rules;
+function showNatures() {
+  const { rules, bad } = Natures.parseRules($('natures').value);
+  $('natures-note').textContent = `${rules.length} nature${rules.length === 1 ? '' : 's'}: ${rules.map(r => r.name).join(', ')}. ` +
+    (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
+    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. Upper or lower case does not matter. A file that no rule fits is Other. Empty: the usual rules.';
+}
+$('natures').value = store.get('natures') || Natures.DEFAULT;
+showNatures();
+const saveNatures = () => {
+  const text = $('natures').value.trim();
+  store.set('natures', text === Natures.DEFAULT ? '' : text);
+  showNatures();
+  if (repoScan) drawRepoTree();
+};
+$('natures').addEventListener('input', saveNatures);
+$('natures-reset').addEventListener('click', () => { $('natures').value = Natures.DEFAULT; saveNatures(); });
+
 const parts = [
   new Part('endpoint', 'Endpoint', [{ key: 'endpoint', title: 'File', label: 'Endpoint', placeholder: 'CustomerPortfolioEndpoint' }]),
   // Endpoint File: searched for the Endpoint method's route. Reference File: the base routes the
@@ -507,6 +606,8 @@ function loadPickList(list, fromNewFile = false) {
   refreshAll();
 }
 
+// Rows (header first) as tab-separated text, which pastes into Excel.
+const tsv = table => table.map(cols => cols.join('\t')).join('\n');
 function saveFile(name, text, type) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -563,7 +664,7 @@ $('pick-clear').addEventListener('click', () => {
 
 // ---- Repository tab: list every file of a repository and show its folders ----
 
-// The results in sub-tabs (Folders, Endpoints, Routes, Beans): one shows at a time; the choice is
+// The results in sub-tabs (Folders, Endpoints, Routes, Components, Template): one shows at a time; the choice is
 // remembered in this browser. Each sub-tab shows its count, taken from its card's state line.
 const REPO_SUBS = ['folders', 'endpoints', 'routes', 'beans', 'templates'];
 function showRepoSub(name, focus = false) {
@@ -588,7 +689,7 @@ $('repo-subtabs').addEventListener('keydown', e => {
   showRepoSub(REPO_SUBS[(now + (e.key === 'ArrowRight' ? 1 : REPO_SUBS.length - 1)) % REPO_SUBS.length], true);
 });
 // The count on each sub-tab follows its card's state line ("17 files, …", "reading 2 of 6 files…").
-for (const [k, id] of [['folders', 'repo-state'], ['endpoints', 'ep-state'], ['routes', 'rm-state'], ['beans', 'bm-state'], ['templates', 'tm-state']]) {
+for (const [k, id] of [['folders', 'repo-state'], ['endpoints', 'ep-state'], ['epfile', 'ep-state'], ['apis', 'af-state'], ['controllers', 'cf-state'], ['routes', 'rm-state'], ['beans', 'bm-state'], ['templates', 'tm-state']]) {
   const update = () => {
     const text = $(id).textContent;
     const n = /reading/.test(text) ? '…' : ((text.match(/\d[\d,]*/) || [''])[0]);
@@ -654,10 +755,36 @@ repoBox.$('path').placeholder = 'optional: a folder, e.g. src/main';
 let repoScan = null;  // { project, repo, folder, files: [paths], cfg }
 const MAX_REPO_FILES = 50000;
 
+// The status line, under the Pull button and at the top of the Results tab (only the one in the tab shown is seen).
 function setRepoStatus(text, isError = false) {
-  $('repo-status').textContent = text;
-  $('repo-status').className = isError ? 'error' : '';
+  for (const id of ['repo-status', 'pulled-status']) {
+    $(id).textContent = text;
+    $(id).className = isError ? 'error' : '';
+  }
+  $('pulled-status').hidden = !text;
 }
+
+// ---- The Repository tab's own tabs: Source (pull) and Results (pulled) ----
+const REPO_TABS = ['pull', 'pulled'];
+function showRepoTab(name, focus = false) {
+  if (!REPO_TABS.includes(name)) name = 'pull';
+  for (const k of REPO_TABS) {
+    $('rtab-' + k).setAttribute('aria-selected', String(k === name));
+    $('rtab-' + k).tabIndex = k === name ? 0 : -1;
+  }
+  for (const el of document.querySelectorAll('#panel-repo .repo-tab')) el.hidden = el.dataset.rtab !== name;
+  if (focus) $('rtab-' + name).focus();
+}
+$('panel-repo').addEventListener('click', e => {
+  const b = e.target.closest('[data-rtab]:not(.repo-tab)');
+  if (b) showRepoTab(b.dataset.rtab, b.matches('.subtab'));
+});
+$('repo-tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const now = REPO_TABS.findIndex(k => $('rtab-' + k).getAttribute('aria-selected') === 'true');
+  showRepoTab(REPO_TABS[(now + 1) % REPO_TABS.length], true);
+});
 
 // A GET to Bitbucket through the local server. Too many requests (429) or busy (503): waits, longer each
 // time, and asks again; the other requests wait along.
@@ -675,11 +802,21 @@ async function getFromBitbucket(url, conn) {
 // for a Bitbucket reply) when it can't be listed.
 async function listFiles({ project, repo, ref = '', folder = '' }, conn, onPage = () => {}) {
   const cfg = { ...conn, project, repo };
+  const off = copyOf({ project, repo });
+  const fromCopy = () => ({ files: Off.filesIn(off.files, folder), capped: false, offline: true });
+  if (off && offlineFirst(conn)) return fromCopy();
+  if (offlineFirst(conn)) throw Object.assign(new Error(notInCopy({ project, repo }, conn)), { status: 404 });
   const files = [];
   let url = Loc.fileListUrl({ project, repo, ref, folder }, cfg);
   while (url && files.length < MAX_REPO_FILES) {
     onPage(files.length);
-    const reply = await getFromBitbucket(url, conn);
+    let reply;
+    try {
+      reply = await getFromBitbucket(url, conn);
+    } catch (err) {
+      if (off) return fromCopy();  // Bitbucket can't be reached
+      throw err;
+    }
     const problem = Loc.responseProblem(reply, `Not found: ${project}/${repo}${folder ? '/' + folder : ''}. Check Project, Repository and Path.`);
     if (problem) throw Object.assign(new Error(problem), { status: reply.status });
     const page = Loc.parseFileList(reply.body, url, Loc.isCloud(cfg), folder);
@@ -725,7 +862,7 @@ async function familyFinder(family, conn, loc = null) {
 $('repo-form').addEventListener('submit', async e => {
   e.preventDefault();
   const conn = connection();
-  if (!conn.baseUrl || !conn.user || !conn.password) {
+  if (!conn.baseUrl || (!offline.repos.size && (!conn.user || !conn.password))) {
     setRepoStatus('');
     showTab('settings');
     setConnStatus(`Fill in the ${!conn.baseUrl ? 'Bitbucket URL' : !conn.user ? 'user ID' : 'password'} to pull from Bitbucket.`, true);
@@ -760,41 +897,335 @@ const scans = new Map();
 async function scanRepository({ project, repo, folder }, conn, before, wait, problems = []) {
   const cfg = { ...conn, project, repo };
   const where = `${project}/${repo}${folder ? '/' + folder : ''}`;
-  let files, capped;
+  let files, capped, fromCopy;
   try {
-    ({ files, capped } = await listFiles({ project, repo, folder }, conn, n => setRepoStatus(`${before}scanning ${where}… ${n} files`)));
+    ({ files, capped, offline: fromCopy } = await listFiles({ project, repo, folder }, conn, n => setRepoStatus(`${before}scanning ${where}… ${n} files`)));
   } catch (err) {
     if (err.status === 401) { loggedIn = false; updateState(); }
     setRepoStatus([...problems, err.message].join(' '), true);
     return err;
   }
-  loggedIn = true;
+  if (!fromCopy) loggedIn = true;
   updateState();
-  const scan = { project, repo, folder, files, cfg, open: new Set() };
-  // Its bases' files, to look up what is not here. names: the files of all of them (see shared/family.js).
-  scan.family = familyOf(scan);
-  scan.parents = await Promise.all(scan.family.slice(1).map(async r => {
-    const key = `${conn.baseUrl}|${Family.nameOf(r)}`;
-    return scans.get(key) || { ...r, files: (await classFinder({ ...r, ref: '' }, conn)).files, cfg: { ...conn, ...r } };
-  }));
-  scan.names = scan.parents.length ? Family.mergeFiles([scan, ...scan.parents]) : files;
+  const scan = { project, repo, folder, files, cfg, open: new Set(), pulled: Date.now() };
+  // Read from the offline copy (Bitbucket down, no password, or working offline): its files too.
+  if (fromCopy) scan.copy = copyOf(scan);
+  await prepare(scan, conn);
   if (!folder) scans.set(`${conn.baseUrl}|${Family.nameOf(scan)}`, scan);
   familyFinders.clear();
   repoScan = scan;
+  remember(scan);
   // A fresh list for class lookups: this one when it is the whole repository, else fetched when needed.
   for (const k of finders.keys()) if (k.startsWith(finderKey(conn, project, repo, ''))) finders.delete(k);
   if (!folder) finders.set(finderKey(conn, project, repo, ''), Promise.resolve({ files, find: Loc.javaFinder(files), complete: !capped }));
   const base = scan.parents.length ? ` Base: ${scan.parents.map(p => `${Family.nameOf(p)}, ${p.files.length} files`).join('; ')}.` : '';
   setRepoStatus(wait ? `${before}reading the lists of ${where}…`
-    : [...problems, `Scanned ${where}: ${files.length} file${files.length === 1 ? '' : 's'}${capped ? ` (stopped at ${MAX_REPO_FILES}; scan a folder with Path)` : ''}.${base}`].join(' '), capped || problems.length > 0);
-  $('repo-subs').hidden = false;
-  showRepoSub(store.get('repoSub') || 'folders');
-  drawRepoTree();
-  const lists = Promise.all([mapEndpoints(), mapRoutes(), processorList.map(), utilList.map()]);
-  suggestFolders();
+    : [...problems, `${fromCopy ? 'From the offline copy' : 'Scanned'} ${where}: ${files.length} file${files.length === 1 ? '' : 's'}${capped ? ` (stopped at ${MAX_REPO_FILES}; scan a folder with Path)` : ''}.${base}`].join(' '), capped || problems.length > 0);
+  const lists = openScan(scan);
   if (wait) await lists;
   return null;
 }
+
+// Its bases' files, to look up what is not here. names: the files of all of them (see shared/family.js).
+async function prepare(scan, conn = connection()) {
+  scan.family = familyOf(scan);
+  scan.parents = await Promise.all(scan.family.slice(1).map(async r => {
+    const key = `${conn.baseUrl}|${Family.nameOf(r)}`;
+    return scans.get(key) || { ...r, files: (await classFinder({ ...r, ref: '' }, conn)).files, cfg: { ...conn, ...r } };
+  }));
+  scan.names = scan.parents.length ? Family.mergeFiles([scan, ...scan.parents]) : scan.files;
+}
+
+// Shows a scan in the Repository tab and makes its lists (files already read are not read again). Returns when they are done.
+function openScan(scan) {
+  repoScan = scan;
+  familyFinders.clear();
+  showRepoTab('pulled');
+  $('repo-subs').hidden = false;
+  showRepoSub(store.get('repoSub') || 'folders');
+  drawRepoTree();
+  drawPulled();
+  const lists = Promise.all([mapEndpoints(), apiFileList.map(), controllerFileList.map(), mapRoutes(), processorList.map(), utilList.map()]);
+  suggestFolders();
+  return lists;
+}
+
+// ---- The repositories pulled this session: shown again with a click, and exported as an offline copy ----
+
+const MAX_PULLED = 20;
+const pulled = [];  // newest first
+const normUrl = url => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+const scanName = s => `${s.repo}${s.folder ? '/' + s.folder : ''}`;
+function remember(scan) {
+  const same = s => normUrl(s.cfg.baseUrl) === normUrl(scan.cfg.baseUrl) && Family.sameRepo(s, scan) && s.folder === scan.folder;
+  const at = pulled.findIndex(same);
+  if (at >= 0) pulled.splice(at, 1);
+  pulled.unshift(scan);
+  pulled.length = Math.min(pulled.length, MAX_PULLED);
+  drawPulled();
+}
+function drawPulled() {
+  $('repo-pulled').hidden = !pulled.length;
+  $('repo-none').hidden = pulled.length > 0;
+  $('rtab-pulled-count').textContent = pulled.length;
+  $('rtab-pulled-count').hidden = !pulled.length;
+  $('repo-pulled-list').innerHTML = pulled.map((s, i) => {
+    const when = s.copy ? `from the offline copy ${offline.name}` : `pulled at ${new Date(s.pulled).toLocaleTimeString()}`;
+    return `<button type="button" class="pulled-chip" data-pulled="${i}" aria-pressed="${s === repoScan}" title="${esc(`${s.project}/${scanName(s)}: ${s.files.length} files, ${when}. Click to show it again.`)}">${esc(scanName(s))} <span class="subtab-count">${s.files.length}</span>${s.copy ? ' <span class="rf-tag">offline</span>' : ''}</button>`;
+  }).join('');
+  if (!$('repo-export-box').hidden) drawExportBox();
+}
+$('repo-pulled-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pulled]');
+  if (!b) return;
+  const scan = pulled[+b.dataset.pulled];
+  if (!scan || scan === repoScan) return;
+  if (!scan.family) await prepare(scan);
+  setRepoStatus(`Showing ${scan.project}/${scanName(scan)}: ${scan.files.length} files, ${scan.copy ? 'from the offline copy' : `pulled at ${new Date(scan.pulled).toLocaleTimeString()}`}. Pull from Bitbucket to get it fresh.`);
+  openScan(scan);
+});
+
+// Export: what the file will hold. Only the repositories of this Bitbucket URL (and the offline copy's).
+const exportScans = () => pulled.filter(s => s.copy || normUrl(s.cfg.baseUrl) === normUrl(connection().baseUrl));
+// The code files that were not read yet (not those under src/test, unless that is what was pulled).
+function unreadCode(list) {
+  const seen = new Set(), out = [];
+  for (const s of list) {
+    if (s.copy) continue;  // can only give what it has
+    const isTest = Loc.isTestFile(s.folder + '/');
+    const sameRepo = list.filter(x => Family.sameRepo(x, s));
+    for (const file of s.files) {
+      const k = `${Off.key(s.project, s.repo)}|${file}`;
+      if (seen.has(k) || !Off.CODE_FILE.test(file) || (!isTest && Loc.isTestFile(file))) continue;
+      seen.add(k);
+      if (!sameRepo.some(x => x.texts && x.texts.has(file))) out.push({ scan: s, file });
+    }
+  }
+  return out;
+}
+// The repositories ticked in the Export box (all at first).
+const exportOff = new Set();
+const exportChosen = () => exportScans().filter(s => !exportOff.has(s));
+function drawExportBox() {
+  const all = exportScans();
+  const list = exportChosen();
+  const n = unreadCode(list).length;
+  $('export-what').innerHTML = all.length ? 'One Excel file per repository ticked: ' + all.map((s, i) => `<label class="check"><input type="checkbox" data-export="${i}"${exportOff.has(s) ? '' : ' checked'}> ${esc(`${s.project}/${scanName(s)}`)} <span class="subtab-count">${s.files.length}</span></label>`).join(' ')
+    : 'Nothing pulled from this Bitbucket URL yet.';
+  $('export-all-label').hidden = !n;
+  $('export-all-text').textContent = `Also read the ${n} code file${n === 1 ? '' : 's'} not read yet (.java, .xml, .vm, .properties …), so Enterprise Trace can follow any class${n > 2000 ? '; this takes a while' : ''}`;
+  $('export-go').disabled = !list.length;
+}
+$('export-what').addEventListener('change', e => {
+  const s = exportScans()[+e.target.dataset.export];
+  if (!s) return;
+  if (e.target.checked) exportOff.delete(s); else exportOff.add(s);
+  drawExportBox();
+});
+$('repo-export').addEventListener('click', () => {
+  $('repo-export-box').hidden = !$('repo-export-box').hidden;
+  $('repo-export').setAttribute('aria-expanded', String(!$('repo-export-box').hidden));
+  if (!$('repo-export-box').hidden) drawExportBox();
+});
+// The lists saved for a repository (Endpoint, Routes, Beans, API File, Controller, Processor, Util): prefix -> list.
+function listsOf(s) {
+  const tail = `Index:${normUrl(s.cfg.baseUrl)}|${s.project}/${s.repo}`;
+  const out = {};
+  const take = (k, get) => {
+    if (!k || !k.startsWith('enterprisezline.') || !k.endsWith(tail)) return;
+    const prefix = k.slice('enterprisezline.'.length, k.length - tail.length);
+    if (/^[a-z]+$/.test(prefix) && !out[prefix]) { try { out[prefix] = get(); } catch { /* skip a damaged entry */ } }
+  };
+  for (const [k, v] of pageIndexes) take(k, () => v);
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); take(k, () => JSON.parse(localStorage.getItem(k))); } } catch { /* storage unavailable */ }
+  return out;
+}
+async function textsOf(s) {
+  const out = new Map(s.copy ? s.copy.texts : []);
+  for (const [file, read] of s.texts || []) {
+    const res = await read;
+    if (res && typeof res.content === 'string') out.set(file, res.content);
+  }
+  return out;
+}
+let exporting = null;
+$('export-go').addEventListener('click', async () => {
+  if (exporting) { exporting.stop = true; return; }
+  const list = exportChosen();
+  if (!list.length) return;
+  const job = exporting = { stop: false };
+  const say = (text, bad = false) => { $('export-status').textContent = text; $('export-status').className = bad ? 'error' : ''; };
+  $('export-go').textContent = 'Stop';
+  try {
+    if ($('export-all').checked && !$('export-all-label').hidden) {
+      const todo = unreadCode(list), queue = todo.slice(), conn = connection();
+      let done = 0;
+      await Promise.all(Array.from({ length: Math.min(LIST_PARALLEL, queue.length) }, async () => {
+        while (queue.length && !job.stop) {
+          const t = queue.shift();
+          await readScanned(t.scan, t.file, conn);
+          done++;
+          if (done % 10 === 0 || !queue.length) say(`reading ${done} of ${todo.length} files…`);
+        }
+      }));
+      if (job.stop) { say('Stopped: nothing was exported (the files read are kept for the next Export).'); return; }
+    }
+    // Each repository is shown in turn, so that its lists are made (from the files already read), and written as one Excel file.
+    const back = repoScan;
+    const done = [];
+    for (const s of list) {
+      if (job.stop) break;
+      say(`Writing ${s.project}/${scanName(s)}…`);
+      if (!s.family) await prepare(s);
+      await openScan(s);
+      await listsIdle();
+      const now = new Date();
+      const sheets = Off.workbook({ bitbucket: connection().baseUrl || offline.bitbucket, tables: repoTables(s), repo: {
+        project: s.project, repo: s.repo, folder: s.folder, base: baseTexts()[baseKey(s)] || (s.copy ? s.copy.base : ''),
+        pulled: new Date(s.pulled).toISOString(), files: s.files, texts: await textsOf(s), lists: { ...(s.copy ? s.copy.lists : {}), ...listsOf(s) } } }, now);
+      const bytes = await XL.writeXlsx(sheets, now);
+      const name = Off.fileName([{ repo: scanName(s).replace(/\//g, '-') }], now, '.xlsx');
+      saveFile(name, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      done.push(`${name} (${bytes.length < 1048576 ? `${Math.max(1, Math.round(bytes.length / 1024))} KB` : `${(bytes.length / 1048576).toFixed(1)} MB`})`);
+    }
+    if (back && back !== repoScan) openScan(back);
+    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, Endpoints, API File, Controller, Routes, Beans, Processor, Util, Template and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
+  } catch (err) {
+    say(`Export failed: ${err.message}`, true);
+  } finally {
+    exporting = null;
+    $('export-go').textContent = 'Download';
+  }
+});
+// Until no list of the Repository tab is still reading.
+async function listsIdle() {
+  const busy = () => ['ep', 'af', 'cf', 'rm', 'pm', 'um', 'bm', 'tm'].some(p => /reading/.test($(p + '-state').textContent));
+  for (let i = 0; i < 6000 && busy(); i++) await new Promise(r => setTimeout(r, 100));
+}
+// The lists of the scan shown, as sheets for Export: as Copy gives them, but every row (no filter).
+function repoTables(scan) {
+  return [
+    { name: 'Folders', about: 'Every file, with its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
+    { name: 'Endpoints', about: 'The HTTP mappings of the Endpoint files', rows: epTable(epRows) },
+    { name: 'API File', about: 'The methods of the API files', rows: apiFileList.table() },
+    { name: 'Controller', about: 'The methods of the Controller files, with their Command handler', rows: controllerFileList.table() },
+    { name: 'Routes', about: 'The Camel routes of the XML files', rows: rmTable() },
+    { name: 'Beans', about: 'The beans of the XML files and their classes', rows: bmTable() },
+    { name: 'Processor', about: 'The classes of the Processor list', rows: processorList.table() },
+    { name: 'Util', about: 'The classes of the Util list', rows: utilList.table() },
+    { name: 'Template', about: 'The Velocity and FreeMarker templates and the routes that use them', rows: tmTable() },
+  ];
+}
+
+// ---- The offline copy (Settings): files read from a file exported above instead of Bitbucket ----
+
+const offlineOnly = () => offline.repos.size > 0 && $('offline-only').checked;
+// Read from the copy first: when working offline, or without a password.
+const offlineFirst = conn => offline.repos.size > 0 && (offlineOnly() || !conn.password);
+const copyOf = where => offline.repos.get(Off.key(where.project, where.repo)) || null;
+const notInCopy = (where, conn) => `${where.project}/${where.repo} is not in the offline copy.` +
+  (offlineOnly() ? ' Untick "Work offline" (Settings) to pull it from Bitbucket.' : !conn.password ? ' Fill in the password to pull it from Bitbucket.' : '');
+// A file of the copy as fetchFile gives it (offline: true). why: Bitbucket could not be reached.
+function fromCopy(c, loc, off, why = '') {
+  const text = off.texts.get(loc.path);
+  if (text != null) return { ...c, loc, content: text, offline: true, ...(why ? { offlineWhy: why } : {}) };
+  const error = off.fileSet.has(loc.path)
+    ? `${loc.path.split('/').pop()} is in the offline copy of ${off.repo}, but without its text: export again with "Also read the code files".`
+    : `File not found in the offline copy: ${loc.project}/${loc.repo}/${loc.path}.`;
+  return { ...c, loc, offline: true, status: 404, error: error + (why ? ` Bitbucket: ${why}` : '') };
+}
+// For the status line after a Pull: how many files came from the copy.
+function copyNote(results) {
+  const n = results.filter(r => r.offline && r.content != null).length;
+  if (!n) return '';
+  return `${n} file${n === 1 ? '' : 's'} from the offline copy (exported ${new Date(offline.exported).toLocaleString()})${results.some(r => r.offlineWhy) ? ', as Bitbucket could not be reached' : ''}. `;
+}
+function setOfflineStatus(text, bad = false) {
+  $('offline-status').textContent = text;
+  $('offline-status').className = bad ? 'error' : '';
+}
+function drawOffline() {
+  const repos = [...offline.repos.values()];
+  $('offline-only').disabled = !repos.length;
+  $('offline-forget').hidden = !repos.length;
+  $('offline-state').textContent = repos.length ? `${repos.length} repositor${repos.length === 1 ? 'y' : 'ies'} loaded` : 'none loaded';
+  const names = { ep: 'Endpoint', rm: 'Routes', bm: 'Beans', af: 'API File', cf: 'Controller', pm: 'Processor', um: 'Util' };
+  $('offline-list').innerHTML = repos.map(r => `<li><b>${esc(r.project)}/${esc(r.repo)}</b>${r.base ? ` (base ${esc(r.base)})` : ''}: ${r.files.length} files, ${r.texts.size} with their text; from ${esc(r.source)}, exported ${esc(new Date(r.exported).toLocaleString())}` +
+    `${Object.keys(r.lists).length ? `; lists: ${esc(Object.keys(r.lists).map(k => names[k] || k).join(', '))}` : ''}</li>`).join('');
+  $('offline-use').textContent = !repos.length ? '' : offlineOnly() ? 'Everything is read from this copy; Bitbucket is not asked.'
+    : 'Used for these repositories when there is no password or Bitbucket can\'t be reached; tick Work offline to use only it.';
+  updateState();
+}
+function loadCopy(copy, name) {
+  if (!$('conn-url').value.trim() && copy.bitbucket) {
+    $('conn-url').value = copy.bitbucket;
+    store.set('baseUrl', copy.bitbucket);
+  }
+  Object.assign(offline, { bitbucket: copy.bitbucket, exported: copy.exported, name: offline.repos.size && offline.name && offline.name !== name ? `${offline.name}, ${name}` : name });
+  const conn = connection();
+  const urls = [...new Set([copy.bitbucket, conn.baseUrl].filter(Boolean))];
+  const bases = baseTexts();
+  for (const r of copy.repos) {
+    r.fileSet = new Set(r.files);
+    r.source = name;
+    r.exported = copy.exported;
+    offline.repos.set(Off.key(r.project, r.repo), r);
+    // Its lists, as if made here: Find Endpoint, the Route flow and the rest look them up.
+    for (const url of urls) {
+      for (const [prefix, data] of Object.entries(r.lists)) {
+        if (!data || !Array.isArray(data.rows)) continue;
+        const key = 'enterprisezline.' + prefix + epIndexKey(url, r.project, r.repo).slice(2);
+        pageIndexes.set(key, data);
+        offline.keys.push(key);
+      }
+    }
+    if (r.base && !bases[baseKey(r)]) bases[baseKey(r)] = r.base;
+  }
+  store.set('bases', JSON.stringify(bases));
+  // In the Repository tab as pulled repositories.
+  for (const r of copy.repos.slice().reverse()) {
+    const scan = { project: r.project, repo: r.repo, folder: r.folders.length === 1 ? r.folders[0] : '', files: r.files, cfg: { ...conn, project: r.project, repo: r.repo },
+      open: new Set(), pulled: Date.parse(r.pulled) || Date.parse(copy.exported) || Date.now(), copy: r };
+    const key = `${conn.baseUrl}|${Family.nameOf(scan)}`;
+    if (!scan.folder && (!scans.has(key) || scans.get(key).copy)) scans.set(key, scan);
+    remember(scan);
+  }
+  finders.clear();
+  familyFinders.clear();
+  drawOffline();
+}
+$('offline-file').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  setOfflineStatus('Loading…');
+  const loaded = [], bad = [];
+  for (const file of files) {
+    try {
+      const copy = /\.xlsx$/i.test(file.name) ? Off.parse(Off.fromSheets(await XL.readSheets(await file.arrayBuffer()))) : Off.parse(await file.text());
+      loadCopy(copy, file.name);
+      loaded.push(...copy.repos.map(r => r.repo));
+    } catch (err) {
+      bad.push(`${file.name}: ${err.message}`);
+    }
+  }
+  setOfflineStatus([loaded.length ? `Loaded ${loaded.join(', ')}; also under Repository › Results.` : '', ...bad].filter(Boolean).join(' '), bad.length > 0);
+});
+$('offline-only').addEventListener('change', drawOffline);
+$('offline-forget').addEventListener('click', () => {
+  for (const k of offline.keys) pageIndexes.delete(k);
+  for (let i = pulled.length - 1; i >= 0; i--) if (pulled[i].copy) pulled.splice(i, 1);
+  for (const [k, s] of scans) if (s.copy) scans.delete(k);
+  if (repoScan && repoScan.copy) { repoScan = null; $('repo-subs').hidden = true; }
+  Object.assign(offline, { bitbucket: '', exported: '', name: '', keys: [] });
+  offline.repos.clear();
+  $('offline-only').checked = false;
+  finders.clear();
+  familyFinders.clear();
+  drawPulled();
+  drawOffline();
+  setOfflineStatus('Forgotten.');
+});
 
 // A file of a scan or of its bases, named as in shared/family.js: its text, and its Bitbucket page.
 function readNamed(scan, file, conn) {
@@ -844,7 +1275,9 @@ const LIST_PARALLEL = 6;
 function readScanned(scan, file, conn) {
   scan.texts = scan.texts || new Map();
   if (!scan.texts.has(file)) {
-    scan.texts.set(file, fetchFile({ key: 'list', label: 'File', url: file }, scan.cfg, conn).then(res => {
+    const c = { key: 'list', label: 'File', url: file };
+    const read = scan.copy ? Promise.resolve(fromCopy(c, { project: scan.project, repo: scan.repo, path: file, ref: '' }, scan.copy)) : fetchFile(c, scan.cfg, conn);
+    scan.texts.set(file, read.then(res => {
       if (res.error) scan.texts.delete(file);
       return res;
     }));
@@ -901,7 +1334,7 @@ function mapButton(prefix, map) {
 const listNote = {
   incomplete: (all, list, stopped) => (stopped != null ? `Stopped after ${stopped} of ${list.length} files: this list is not complete.`
     : all.length > list.length ? `Only the first ${list.length} of ${all.length} files were read; use fewer folder names, or scan a folder with Path.` : ''),
-  unsaved: saved => (saved ? '' : 'Too big to save in this browser: the Enterprise tab can use it until the page is reloaded.'),
+  unsaved: saved => (saved ? '' : 'Too big to save in this browser: the Enterprise Trace tab can use it until the page is reloaded.'),
   failed: failed => (failed.length ? `Not read: ${failed.slice(0, 10).join('; ')}${failed.length > 10 ? `; and ${failed.length - 10} more` : ''}` : ''),
 };
 let epRows = [];
@@ -936,6 +1369,7 @@ async function mapEndpoints() {
   const list = all.slice(0, MAX_LIST_FILES);
   $('ep-copy').hidden = true;
   $('ep-table').hidden = true;
+  $('ep-country').hidden = true;
   $('ep-state').textContent = 'reading…';
   $('ep-state').className = 'state';
   epRows = [];
@@ -967,7 +1401,7 @@ async function mapEndpoints() {
   });
   if (run !== epRun) return;
   const own = mapper.merge(results).map(r => ({ ...r, level: 0, browse: browseUrlOf(scan, r.file) }));
-  epRows = Family.markOverrides([...own, ...baseRows(scan, baseIndexes)], Family.endpointKeys);
+  epRows = Family.markOverrides([...own, ...baseRows(scan, baseIndexes)], endpointKeysOf);
   const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
   epRows.sort((a, b) => byText(a.path, b.path) || byText(a.methods, b.methods) || byText(a.file, b.file));
   drawEndpointTable(scan);
@@ -978,7 +1412,7 @@ async function mapEndpoints() {
   const saved = saveEpIndex(scan, folder, own);
   note([
     baseMissing(scan, baseIndexes),
-    saved ? 'Saved as the Endpoint index: Find Endpoint in the Enterprise tab searches it.' : listNote.unsaved(false),
+    saved ? 'Saved as the Endpoint index: Find Endpoint in the Enterprise Trace tab searches it.' : listNote.unsaved(false),
     listNote.incomplete(all, list, stopped),
     noMapping ? `${noMapping} file${noMapping === 1 ? ' has' : 's have'} no Spring or JAX-RS mapping.` : '',
     unknown ? `${unknown} path${unknown === 1 ? ' has' : 's have'} a \${…} part: a constant that is not in the scanned files, or a setting filled in when the application runs.` : '',
@@ -986,22 +1420,176 @@ async function mapEndpoints() {
   ].filter(Boolean).join(' '), failed.length > 0);
 }
 
+// The Country of an Endpoint File row: 'SG', 'Shared' or ''.
+const epCountry = r => { const c = Country.ofEndpoint('', r.path, countryCodes(), [], plainPath(r.file)); return !c ? '' : c.code || 'Shared'; };
+let epFilter = null;  // the Country shown, null: all
+const epShown = () => epRows.filter(r => epFilter == null || epCountry(r) === epFilter);
+$('ep-country').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !repoScan) return;
+  epFilter = b.dataset.country === 'all' ? null : b.dataset.country;
+  drawEndpointTable(repoScan);
+  [...$('ep-country').querySelectorAll('button')].find(x => x.getAttribute('aria-pressed') === 'true').focus();
+});
+function drawCountryFilter() {
+  const counts = new Map();
+  for (const r of epRows) counts.set(epCountry(r), (counts.get(epCountry(r)) || 0) + 1);
+  if (epFilter != null && !counts.has(epFilter)) epFilter = null;
+  const last = k => (k === '' ? 2 : k === 'Shared' ? 1 : 0);
+  const keys = [...counts.keys()].sort((a, b) => last(a) - last(b) || a.localeCompare(b));
+  const button = (key, text, title) => `<button type="button" data-country="${key == null ? 'all' : key}" aria-pressed="${epFilter === key}" title="${esc(title)}">${esc(text)}</button>`;
+  $('ep-country').innerHTML = `<span>Country:</span>${button(null, `All ${epRows.length}`, 'Every mapping')}` +
+    keys.map(k => button(k, `${k || 'Regional'} ${counts.get(k)}`, k === 'Shared' ? 'A country variable in the path: one Endpoint for every country' : k ? `For ${countryCodes().get(k) || k}, by the API path or the folder of the file` : 'No country in the API path or the file path')).join('');
+  $('ep-country').hidden = !keys.some(Boolean);
+}
+
 function drawEndpointTable(scan) {
+  drawCountryFilter();
+  // The paths of each method: one with paths for several countries is not for one country only.
+  const codes = countryCodes();
+  const methodKey = r => `${r.file} ${r.cls}.${r.method}`;
+  const pathsOf = new Map();
+  for (const r of epRows) pathsOf.set(methodKey(r), [...(pathsOf.get(methodKey(r)) || []), r.path]);
+  const notSaved = noValue('Not in the saved list of this base repository: scan it once more');
   const cloud = Loc.isCloud(scan.cfg);
-  $('ep-table').querySelector('tbody').innerHTML = epRows.map((r, i) => `
+  $('ep-table').querySelector('tbody').innerHTML = epRows.map((r, i) => (epFilter != null && epCountry(r) !== epFilter ? '' : `
     <tr${r.overridden ? ' class="overridden"' : ''}>
       <td>${esc(r.methods) || '<span class="none">—</span>'}</td>
       <td><code>${esc(r.path) || '—'}</code>${r.via ? ` <span class="rf-tag" title="${r.via.includes('constant') ? 'The path uses constants, looked up in the repository. ' : ''}${r.via.includes('inherited') ? 'The mapping is on an interface or parent class.' : ''}">${esc(r.via)}</span>` : ''}</td>
-      <td>${esc(r.cls)}.<b>${esc(r.method)}</b>()${levelTag(scan, r)}</td>
+      <td>${countryTag(Country.ofEndpoint('', r.path, codes, pathsOf.get(methodKey(r)), plainPath(r.file)), epCountry(r)) || regionalTag('No country in the API path or the file path')}</td>
+      <td title="${esc(`${r.cls}.${r.method}(${r.types ? requestOf(r) : ''})`)}"><b>${esc(r.method)}</b>${levelTag(scan, r)}</td>
+      <td>${!r.types ? notSaved : r.types.length ? `<code>${esc(requestOf(r))}</code>` : noValue('No parameters')}</td>
+      <td>${!r.types ? notSaved : r.returns ? `<code>${esc(r.returns)}</code>` : noValue('No return type found')}</td>
       <td><a href="${esc(r.browse)}${cloud ? '#lines-' : '#'}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}:${r.line}</a></td>
-      <td><button type="button" class="ep-trace" data-row="${i}" title="Fill in the Enterprise tab with this Endpoint and path">Trace</button></td>
-    </tr>`).join('');
+      <td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>
+      <td><button type="button" class="ep-trace" data-row="${i}" title="Fill in the Enterprise Trace tab with this Endpoint and path">Trace</button></td>
+    </tr>`)).join('');
   $('ep-table').hidden = !epRows.length;
   $('ep-copy').hidden = !epRows.length;
 }
 
-// ---- The Endpoint index: the Endpoints list, remembered in this browser per Bitbucket URL and
-// repository, so Find Endpoint (Enterprise tab) can look up an API without scanning again ----
+// ---- Endpoints › API File and Controller: the methods of the Java files found by folder and file name, e.g.
+// api/*Api.java: PaymentApi.java in a folder named api or any folder under it ----
+
+// columns: [{ copy: [[title, text of a row], …] (one or more columns in Copy), html: of a row }, …], between the method
+// and the file.
+// read(file, text, mapper): the methods of a file, from its text or with a mapper (shared/mappings.js).
+function methodList(prefix, folders, columns, read) {
+  const el = id => $(`${prefix}-${id}`);
+  const key = `${prefix}Folder`;
+  const folderOf = r => plainPath(r.file).split('/').slice(0, -1).join('/');
+  const nameOf = r => r.file.split('/').pop();
+  // A class in the base too: the one of the extending repository is used (compared without the module).
+  const classPath = r => plainPath(r.file).replace(/^.*?(?:^|\/)src\/main\/java\//, '');
+  let rows = [];
+  let runs = 0;
+  function draw() {
+    if (!repoScan || !rows.length) return;
+    const scan = repoScan;
+    const mark = Loc.isCloud(scan.cfg) ? '#lines-' : '#';
+    el('table').querySelector('tbody').innerHTML = rows.map(r => `
+    <tr${r.overridden ? ' class="overridden"' : ''}>
+      <td title="${esc(`${r.type}.${r.name}(${r.types.join(', ')})`)}"><b>${esc(r.name)}</b>${levelTag(scan, r)}</td>
+      <td>${folderTag(plainPath(r.file)) || regionalTag('No country in the file path')}</td>
+      ${columns.map(c => `<td>${c.html(r)}</td>`).join('')}
+      <td><a href="${esc(browseUrlOf(scan, r.file))}${mark}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(nameOf(r))}:${r.line}</a></td>
+      <td><code class="file-path">${esc(folderOf(r)) || '/'}</code></td>
+    </tr>`).join('');
+  }
+  async function map() {
+    if (!repoScan) return;
+    const scan = repoScan;
+    const run = ++runs;
+    const entries = el('folder').value.trim() || folders;
+    const isTest = Loc.isTestFile(scan.folder + '/');
+    const files = [scan, ...scan.parents].flatMap((s, level) => Loc.filesInFolders(s.files, folderNames(entries), '.java').filter(p => isTest || !Loc.isTestFile(p))
+      .map(p => ({ file: Family.nameFrom(scan, s, p), level })));
+    Family.markOverrides(files, r => [classPath(r)]);
+    const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+    files.sort((a, b) => byText(nameOf(a), nameOf(b)) || a.level - b.level || byText(a.file, b.file));
+    const failed = [];
+    const toRead = files.slice(0, MAX_LIST_FILES);
+    const found = new Map();  // file -> its methods
+    rows = [];
+    el('table').hidden = el('copy').hidden = el('note').hidden = true;
+    el('state').className = 'state';
+    const conn = connection();
+    const text = async file => {
+      if (run !== runs) return null;
+      const res = await readNamed(scan, file, conn);
+      if (res.error) failed.push(`${file.split('/').pop()}: ${res.error}`);
+      return res.error ? null : res.content;
+    };
+    const mapper = Mappings.createMapper({ files: scan.names, read: text });
+    const stopped = await readList(prefix, toRead.map(r => r.file), () => run === runs, failed, async file => {
+      const list = await read(file, text, mapper);
+      if (list) found.set(file, list);
+    });
+    if (run !== runs || repoScan !== scan) return;
+    rows = files.flatMap(r => (found.get(r.file) || []).map(m => ({ ...m, ...r })));
+    const saved = saveMethodIndex(prefix, scan, rows);
+    draw();
+    el('table').hidden = el('copy').hidden = !rows.length;
+    const own = rows.filter(r => !r.level);
+    const ownFiles = new Set(own.map(r => r.file)).size;
+    el('state').textContent = `${own.length} method${own.length === 1 ? '' : 's'} in ${ownFiles} file${ownFiles === 1 ? '' : 's'}${baseCount(scan, rows)}`;
+    el('state').className = 'state' + (rows.length ? ' ok' : '');
+    const empty = [...found.values()].filter(list => !list.length).length;
+    el('note').textContent = files.length ? [
+      !rows.length ? '' : saved ? 'Saved: Find Endpoint in the Enterprise Trace tab fills the APIController box from it.' : listNote.unsaved(false),
+      empty ? `${empty} file${empty === 1 ? ' declares' : 's declare'} no method.` : '',
+      listNote.incomplete(files, toRead, stopped), listNote.failed(failed),
+    ].filter(Boolean).join(' ') : `No Java file fits ${quoteNames(entries)} here. Change the folder or file name (separate several with commas) and click Find files.`;
+    el('note').className = 'note' + (failed.length ? ' error' : '');
+    el('note').hidden = !el('note').textContent;
+  }
+  el('folder').value = store.get(key) || folders;
+  el('folder').addEventListener('input', () => store.set(key, el('folder').value.trim()));
+  el('folder').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); map(); } });
+  mapButton(prefix, map);
+  const table = () => [['Class', 'API Method', 'Country', ...columns.flatMap(c => c.copy.map(x => x[0])), 'File', 'Line', 'File path', 'Repository'],
+      ...rows.map(r => [r.type, r.name, (Country.ofFolder(plainPath(r.file), countryCodes()) || {}).code || (countryCodes().size ? 'Regional' : ''), ...columns.flatMap(c => c.copy.map(x => x[1](r))), nameOf(r), r.line, folderOf(r), levelText(repoScan, r)])];
+  el('copy').addEventListener('click', async () => {
+    const text = tsv(table());
+    try {
+      await navigator.clipboard.writeText(text);
+      setRepoStatus(`${rows.length} methods copied (tab-separated, pastes into Excel).`);
+    } catch {
+      setRepoStatus('Clipboard not available in this browser.', true);
+    }
+  });
+  return { map, draw, table };
+}
+
+const noValue = title => `<span class="none" title="${title}">—</span>`;
+const requestOf = r => r.types.join(', ');
+const apiFileList = methodList('af', 'api/*Api.java', [
+  { copy: [['Request', requestOf]], html: r => (r.types.length ? `<code>${esc(requestOf(r))}</code>` : noValue('No parameters')) },
+  { copy: [['Response', r => r.returns]], html: r => `<code>${esc(r.returns)}</code>` },
+], async (file, text) => { const src = await text(file); return src == null ? null : Java.declaredMethods(src); });
+
+// The PostMapping column: the path; of another mapping (GET, …) with its HTTP method before it.
+// The Handler column: its name and kind (Command, Multipart), and below it the other attributes (validator, type).
+const handlerHtml = h => `<div title="${esc(h.text)}"><code><b>${esc(h.handler) || '(no name)'}</b></code>${h.kind ? ` <span class="rf-tag">${esc(h.kind)}</span>` : ''}` +
+  `${h.more.map(([k, v]) => `<div class="handler-more">${esc(k)}: <code>${esc(v)}</code></div>`).join('')}</div>`;
+const handlerText = part => r => r.handlers.map(part).filter(Boolean).join('; ');
+const postMappingOf = r => (r.mapping ? r.mapping.paths.map(p => (r.mapping.methods.includes('POST') ? '' : `${r.mapping.methods.join(', ')} `) + (p || '(empty)')).join(', ') : '');
+const controllerFileList = methodList('cf', 'api/*ApiController.java', [
+  {
+    copy: [['Handler', handlerText(h => h.handler)], ['Handler kind', handlerText(h => h.kind)],
+      ['Validator', handlerText(h => h.more.filter(([k]) => k === 'validator').map(x => x[1]).join(', '))],
+      ['Other', handlerText(h => h.more.filter(([k]) => k !== 'validator').map(x => x.join(': ')).join(', '))]],
+    html: r => r.handlers.map(handlerHtml).join('') || noValue('No @CommandHandler, @MultipartHandler or other @…Handler'),
+  },
+  {
+    copy: [['PostMapping', postMappingOf]],
+    html: r => (r.mapping ? `<code title="Whole path: ${esc(r.mapping.full.join(', '))}">${esc(postMappingOf(r))}</code>` +
+      (r.mapping.from ? ` <span class="rf-tag" title="The mapping is written on ${esc(r.mapping.from)}">from ${esc(r.mapping.from)}</span>` : '') : noValue('No mapping')),
+  },
+], (file, text, mapper) => mapper.controllerMethods(file));
+
+// ---- The Endpoint index: the Endpoint File list, remembered in this browser per Bitbucket URL and
+// repository, so Find Endpoint (Enterprise Trace tab) can look up an API without scanning again ----
 
 const EP_INDEX = 'epIndex:';
 const epIndexKey = (baseUrl, project, repo) => `${EP_INDEX}${baseUrl.trim().replace(/\/+$/, '').toLowerCase()}|${project}/${repo}`;
@@ -1009,21 +1597,56 @@ const epIndexKey = (baseUrl, project, repo) => `${EP_INDEX}${baseUrl.trim().repl
 function saveEpIndex(scan, folder, rows) {
   const data = {
     project: scan.project, repo: scan.repo, scanned: scan.folder, folder, at: Date.now(),
-    rows: rows.map(({ methods, path, cls, method, line, file, via }) => ({ methods, path, cls, method, line, file, via })),
+    rows: rows.map(({ methods, path, cls, method, line, file, returns, types, via }) => ({ methods, path, cls, method, line, file, returns, types, via })),
   };
   return saveIndex(epIndexKey(scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
 
 // The Routes list, saved the same way: Find Endpoint uses it to fill the Route box.
 const rmIndexKey = (baseUrl, project, repo) => 'rm' + epIndexKey(baseUrl, project, repo).slice(2);
-function saveRmIndex(scan, folder, rows) {
+// values: those the files give their exchange properties (Camel.fileValues, with .file), see propertyValuesFor.
+function saveRmIndex(scan, folder, rows, values) {
   const data = {
     project: scan.project, repo: scan.repo, scanned: scan.folder, folder, at: Date.now(),
-    rows: rows.map(({ id, from, froms, calls, beans, templates, line, file }) => ({ id, from, froms, calls, beans, templates, line, file })),
+    rows: rows.map(({ id, from, froms, calls, fixed, beans, templates, line, file }) => ({ id, from, froms, calls, ...(fixed && fixed.length ? { fixed } : {}), beans, templates, line, file })),
+    values,
   };
   return saveIndex(rmIndexKey(scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
 const rmIndexes = baseUrl => savedIndexes('enterprisezline.' + rmIndexKey(baseUrl, '', '').slice(0, -1));
+
+// The API File and Controller lists, saved the same way (afIndex, cfIndex), with the files of the bases but
+// without overridden ones: Find Endpoint and Pull use them to fill the APIController box. Files are named as in shared/family.js.
+const methodIndexKey = (prefix, baseUrl, project, repo) => prefix + epIndexKey(baseUrl, project, repo).slice(2);
+function saveMethodIndex(prefix, scan, rows) {
+  // The Controller's handlers, with the files of the class of the one that names the Command (commandFiles; which one depends on the
+  // country traced, see commandOf).
+  const files = new Map();
+  const fileOf = (file, cls) => {
+    const key = `${file} ${cls}`;
+    if (!files.has(key)) files.set(key, Loc.handlerFiles(byName.get(`${cls}.java`) || [], file, cls).slice(0, 30));
+    return { commandFiles: files.get(key) };
+  };
+  const byName = new Map();
+  for (const p of prefix === 'cf' ? scan.names : []) if (p.endsWith('.java')) { const n = p.split('/').pop(); byName.set(n, [...(byName.get(n) || []), p]); }
+  const handlersOf = r => {
+    const main = Java.mainHandler(r.handlers);
+    if (!main) return { handler: null };
+    const validator = (main.more.find(([k]) => k === 'validator') || [])[1];
+    return { handler: { kind: main.kind, handler: main.handler, validator }, ...fileOf(r.file, Java.handlerClass(main.handler)) };
+  };
+  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(),
+    rows: rows.filter(r => !r.overridden).map(r => ({ type: r.type, name: r.name, line: r.line, file: r.file, supers: r.supers, ...(prefix === 'cf' ? handlersOf(r) : {}) })) };
+  return saveIndex(methodIndexKey(prefix, scan.cfg.baseUrl, scan.project, scan.repo), data);
+}
+// The rows of one of these lists for a family: those of its repositories, else of every other one; each with
+// where its file is ({ project, repo, file, level }). null when there is no such list at all.
+function methodRows(prefix, family) {
+  const indexes = savedIndexes('enterprisezline.' + methodIndexKey(prefix, $('conn-url').value, '', '').slice(0, -1));
+  if (!indexes.length) return null;
+  const rows = indexes.flatMap(ix => ix.rows.map(x => { const w = Family.locate(x.file, ix); return { ...x, file: w.path, project: w.project, repo: w.repo, level: levelIn(family, w), ix, listed: x.file }; }));
+  return { mine: rows.filter(x => x.level < family.length), others: rows.filter(x => x.level >= family.length) };
+}
 
 // The Beans list, saved the same way: bean ids -> the XML file that defines them, for the Reference Files.
 const bmIndexKey = (baseUrl, project, repo) => 'bm' + epIndexKey(baseUrl, project, repo).slice(2);
@@ -1071,10 +1694,18 @@ function componentIndexes(routeFile) {
   return [...mine, ...ixs.filter(x => !mine.includes(x))];
 }
 
+// How well a class suits the country traced, by its folder: that of the API, else that of the route shown (flowCountry).
+const componentRank = r => Country.folderRank(plainPath(r.file), view.code || view.flowCountry || '', countryCodes());
 // Runs find(rows) on each index in turn: the first { row } or { several }, with its project and repo.
+// Of several classes, those that suit the country best.
 function searchComponents(routeFile, find) {
   for (const ix of componentIndexes(routeFile)) {
-    const hit = find(ix.rows);
+    let hit = find(ix.rows);
+    if (hit && hit.several) {
+      const lowest = Math.min(...hit.several.map(componentRank));
+      const best = hit.several.filter(r => componentRank(r) === lowest);
+      hit = best.length === 1 ? { row: best[0] } : { several: best };
+    }
     if (hit) return { ...hit, project: ix.project, repo: ix.repo };
   }
   return null;
@@ -1092,11 +1723,13 @@ function classNameDef(name, routeFile, line) {
 // A bean name as a @Component from the Components index: the Route file's repository first.
 function componentDef(name, routeFile, line) {
   if (!name) return null;
-  for (const ix of componentIndexes(routeFile)) {
-    const c = ix.rows.find(r => r.name === name);
-    if (c) return { id: name, cls: c.cls, file: routeFile, line, component: true, annotation: c.annotation || 'Component', list: c.list, javaFile: c.file, project: ix.project, repo: ix.repo };
-  }
-  return null;
+  // Several of that name: the first of those that suit the country best.
+  const named = componentIndexes(routeFile).flatMap(ix => ix.rows.filter(r => r.name === name).map(c => ({ c, ix })));
+  const lowest = Math.min(...named.map(x => componentRank(x.c)));
+  const first = named.find(x => componentRank(x.c) === lowest);
+  if (!first) return null;
+  const { c, ix } = first;
+  return { id: name, cls: c.cls, file: routeFile, line, component: true, annotation: c.annotation || 'Component', list: c.list, javaFile: c.file, project: ix.project, repo: ix.repo };
 }
 
 // Every saved index for a Bitbucket URL.
@@ -1143,7 +1776,7 @@ function endpointHits(api) {
     return { ...m, file: w.path, project: w.project, repo: w.repo, top: { project: ix.project, repo: ix.repo } };
   }));
   const extendsIt = (a, b) => !Family.sameRepo(a, b) && familyOf(a).some(r => Family.sameRepo(r, b));
-  const same = (a, b) => Family.endpointKeys(a).some(k => Family.endpointKeys(b).includes(k));
+  const same = (a, b) => endpointKeysOf(a).some(k => endpointKeysOf(b).includes(k));
   return hits.filter(m => !hits.some(x => extendsIt(x.top, m.top) && same(x, m)));
 }
 
@@ -1188,7 +1821,7 @@ function clearFilled(withEndpoint) {
   store.remove('filled');
 }
 
-// The Enterprise tab's Endpoint box filled in with a file of a repository.
+// The Enterprise Trace tab's Endpoint box filled in with a file of a repository.
 // top: the repository being traced, when the file is in its base.
 function fillEndpointBox(project, repo, file, top = null) {
   if (top && familyOf(top).length > 1) store.set('topRepo', JSON.stringify({ project: top.project, repo: top.repo }));
@@ -1207,12 +1840,13 @@ function fillEndpointBox(project, repo, file, top = null) {
   rememberFilled(box, box.files);
 }
 
-// Trace: the Enterprise tab's Endpoint box and API filled in from a row, ready to pull.
+// Trace: the Enterprise Trace tab's Endpoint box and API filled in from a row, ready to pull.
 $('ep-table').addEventListener('click', e => {
   const b = e.target.closest('.ep-trace');
   if (!b || !repoScan) return;
   const r = epRows[Number(b.dataset.row)];
   $('api').value = r.path;
+  showApiCountry();
   store.set('api', r.path);
   const w = Family.locate(r.file, repoScan);
   fillEndpointBox(w.project, w.repo, w.path, repoScan);
@@ -1221,12 +1855,13 @@ $('ep-table').addEventListener('click', e => {
   setStatus(`Endpoint ${r.cls}.${r.method}() and path ${r.path} filled in. Add the other files if needed, then Pull from Bitbucket.`);
 });
 
+// The Endpoint list as a table (header first): Copy and Export.
+const epTable = (rows = epRows) => [['HTTP', 'API path', 'Country', 'Endpoint', 'Request', 'Response', 'File', 'Line', 'File path', 'Class', 'Found by', 'Repository'], ...rows.map(r => [r.methods, r.path, epCountry(r) || (countryCodes().size ? 'Regional' : ''), r.method, r.types ? requestOf(r) : '', r.returns || '', r.file.split('/').pop(), r.line, plainPath(r.file).split('/').slice(0, -1).join('/'), r.cls, r.via, levelText(repoScan, r)])];
 $('ep-copy').addEventListener('click', async () => {
-  const text = [['HTTP', 'Path', 'Class', 'Method', 'File', 'Line', 'Found by', 'Repository'], ...epRows.map(r => [r.methods, r.path, r.cls, r.method, plainPath(r.file), r.line, r.via, levelText(repoScan, r)])]
-    .map(cols => cols.join('\t')).join('\n');
+  const text = tsv(epTable(epShown()));
   try {
     await navigator.clipboard.writeText(text);
-    setRepoStatus(`${epRows.length} mappings copied (tab-separated, pastes into Excel).`);
+    setRepoStatus(`${epShown().length} mapping${epShown().length === 1 ? '' : 's'} copied (tab-separated, pastes into Excel).`);
   } catch {
     setRepoStatus('Clipboard not available in this browser.', true);
   }
@@ -1286,6 +1921,7 @@ async function mapRoutes() {
   const failed = [];
   let noRoute = 0;
   let filesRead = 0;
+  const values = [];
   const stopped = await readList('rm', list, () => run === rmRun, failed, async file => {
     const res = await readScanned(scan, file, conn);
     if (run !== rmRun) return;
@@ -1293,19 +1929,22 @@ async function mapRoutes() {
     filesRead++;
     const routes = Camel.parseRoutes(res.content);
     if (!routes.length) noRoute++;
-    for (const r of routes) rmRows.push({ id: r.id, from: r.from, froms: Camel.fromUris(r), calls: Camel.routeCalls(r), beans: Camel.routeBeans(r), templates: Camel.routeTemplates(r), line: r.line, file, browse: res.loc.browseUrl });
+    for (const r of routes) rmRows.push({ id: r.id, from: r.from, froms: Camel.fromUris(r), calls: Camel.routeCalls(r), fixed: Camel.propertyCalls(r), beans: Camel.routeBeans(r), templates: Camel.routeTemplates(r), line: r.line, file, browse: res.loc.browseUrl });
+    values.push(...Camel.fileValues(res.content).map(v => ({ ...v, file })));
     for (const b of Camel.beanDefs(res.content)) bmRows.push({ ...b, file, browse: res.loc.browseUrl });
   });
   if (run !== rmRun) return;
   const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
   rmRows.sort((a, b) => byText(a.file, b.file) || a.line - b.line);
   // The same From URI in more than one route: Camel starts only one of them.
+  // Files for different countries (payment-id.xml, payment-my.xml) are not loaded together.
   const seen = new Map();
-  for (const r of rmRows) for (const u of new Set(r.froms)) seen.set(u, (seen.get(u) || 0) + 1);
-  for (const r of rmRows) { r.dups = r.froms.filter(u => seen.get(u) > 1); r.level = 0; }
+  const inCountry = (r, u) => `${fileCountries(r.file).join(',')} ${u}`;
+  for (const r of rmRows) for (const u of new Set(r.froms)) seen.set(inCountry(r, u), (seen.get(inCountry(r, u)) || 0) + 1);
+  for (const r of rmRows) { r.dups = r.froms.filter(u => seen.get(inCountry(r, u)) > 1); r.level = 0; }
   const ownRoutes = rmRows;
   const baseIndexes = rmIndexes(scan.cfg.baseUrl);
-  rmRows = Family.markOverrides([...ownRoutes, ...baseRows(scan, baseIndexes, r => ({ ...r, froms: Camel.fromUris(r), dups: [] }))], Family.routeKeys);
+  rmRows = Family.markOverrides([...ownRoutes, ...baseRows(scan, baseIndexes, r => ({ ...r, froms: Camel.fromUris(r), dups: [] }))], r => routeKeysOf(r, r.file));
   drawRouteTable(scan);
   // Parents and aliases can name a bean of another file, or of a base.
   const fromBase = baseRows(scan, bmIndexes(scan.cfg.baseUrl), b => ({ ...b, parent: '', aliasOf: '' }));
@@ -1321,10 +1960,10 @@ async function mapRoutes() {
   const dups = new Set(rmRows.flatMap(r => r.dups)).size;
   $('rm-state').textContent = `${ownRoutes.length} route${ownRoutes.length === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}${baseCount(scan, rmRows)}`;
   $('rm-state').className = 'state' + (rmRows.length ? ' ok' : '');
-  const saved = saveRmIndex(scan, folder, ownRoutes);
+  const saved = saveRmIndex(scan, folder, ownRoutes, values);
   note([
     baseMissing(scan, baseIndexes),
-    saved && beansSaved ? 'Saved as the Routes index: Find Endpoint in the Enterprise tab fills the Route box from it.' : listNote.unsaved(false),
+    saved && beansSaved ? 'Saved as the Routes index: Find Endpoint in the Enterprise Trace tab fills the Route box from it.' : listNote.unsaved(false),
     listNote.incomplete(all, list, stopped),
     noRoute ? `${noRoute} file${noRoute === 1 ? ' has' : 's have'} no <route>.` : '',
     tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
@@ -1341,6 +1980,7 @@ async function mapRoutes() {
 
 let tmRows = [];
 let tmRun = 0;
+let drawTemplates = () => {};  // draws the list again, set by mapTemplates
 let rmDone = false;  // the Routes list is complete
 const TM_FOLDERS = 'template, templates';
 const TM_FILES = ['.vm', '.ftl'];
@@ -1361,12 +2001,16 @@ const versionHtml = (versions, link = () => '') => versions.map(v => {
   return `${a}<code>${esc(v.value) || '(empty)'}</code>${a ? '</a>' : ''}${v.from ? ` <span class="rf-tag" title="${VERSION_FROM[v.from]}">${v.from}</span>` : ''}`;
 }).join(', ');
 
+// The file name of a row of the list; of one not found, that in the name the route gives.
+const templateFile = r => (r.file || r.resource).split('/').pop();
+
 async function mapTemplates() {
   if (!repoScan) return;
   const scan = repoScan;
   const run = ++tmRun;
   const folder = $('tm-folder').value.trim() || TM_FOLDERS;
   tmRows = [];
+  drawTemplates = () => {};
   $('tm-table').hidden = $('tm-copy').hidden = $('tm-note').hidden = true;
   $('tm-state').textContent = 'reading the routes…';
   $('tm-state').className = 'state';
@@ -1406,7 +2050,7 @@ async function mapTemplates() {
     }
   }
   const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  tmRows = [...rows, ...missing.values()].sort((a, b) => byText(a.resource, b.resource) || a.level - b.level || byText(a.file, b.file));
+  tmRows = [...rows, ...missing.values()].sort((a, b) => byText(templateFile(a), templateFile(b)) || a.level - b.level || byText(a.file, b.file));
 
   const mark = Loc.isCloud(scan.cfg) ? '#lines-' : '#';
   const useHtml = u => `<code>${esc(u.id)}</code> <a href="${esc(u.browse)}${mark}${u.line}" target="_blank" rel="noopener" title="${esc(plainPath(u.file))}">${esc(u.file.split('/').pop())}:${u.line}</a>` +
@@ -1422,17 +2066,18 @@ async function mapTemplates() {
     else rowOf.get(file).versions = Template.serviceVersions(res.content, file);
   });
   if (run !== tmRun || repoScan !== scan) return;
-  $('tm-table').querySelector('tbody').innerHTML = tmRows.map(r => `
+  drawTemplates = () => { $('tm-table').querySelector('tbody').innerHTML = tmRows.map(r => `
     <tr${r.overridden ? ' class="overridden"' : ''}>
-      <td><code>${esc(r.resource)}</code>${r.file ? levelTag(scan, r) : ''}</td>
+      <td>${r.file ? `<a href="${esc(browseUrlOf(scan, r.file))}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(templateFile(r))}</a>${levelTag(scan, r)}`
+        : `<code title="As named in the route">${esc(r.resource)}</code> ${r.several ? `<span class="rf-note bad" title="${esc(r.several.map(plainPath).join(', '))}">${r.several.length} files of this name, in other folders</span>`
+          : `<span class="rf-note bad">${complete ? 'not in the repository' : 'not found (the file list is incomplete)'}</span>`}`}</td>
+      <td>${r.file ? fileCountryTag(r.file) || regionalTag('No country in the file name or its folders') : '<span class="none">—</span>'}</td>
       <td>${r.versions && r.versions.length ? versionHtml(r.versions, v => `<a href="${esc(browseUrlOf(scan, r.file))}${mark}${v.line}" target="_blank" rel="noopener" title="serviceVersionNumber, line ${v.line}">`)
         : `<span class="none" title="${r.versions ? 'No serviceVersionNumber in this file' : r.file ? 'Not read' : 'Template not found'}">${r.versions || !r.file ? '—' : '?'}</span>`}</td>
       <td>${r.uses.map(useHtml).join('<br>') || '<span class="none">—</span>'}</td>
       <td>${r.file ? `<code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code>` : '<span class="none">—</span>'}</td>
-      <td>${r.file ? `<a href="${esc(browseUrlOf(scan, r.file))}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}</a>`
-        : r.several ? `<span class="rf-note bad" title="${esc(r.several.map(plainPath).join(', '))}">${r.several.length} files of this name, in other folders</span>`
-        : `<span class="rf-note bad">${complete ? 'not in the repository' : 'not found (the file list is incomplete)'}</span>`}</td>
-    </tr>`).join('');
+    </tr>`).join(''); };
+  drawTemplates();
   $('tm-table').hidden = $('tm-copy').hidden = !tmRows.length;
   const own = rows.filter(r => !r.level);
   const used = own.filter(r => r.uses.length).length;
@@ -1451,10 +2096,11 @@ async function mapTemplates() {
   $('tm-note').hidden = !text;
 }
 
+const tmTable = () => [['Template file', 'Country', 'Service version', 'Used by route', 'Route file', 'Line', 'File path', 'Repository'],
+    ...tmRows.flatMap(r => (r.uses.length ? r.uses : [null]).map(u => [r.file ? templateFile(r) : `${r.resource} (not found)`, r.file ? fileCountries(r.file).join(', ') || (countryCodes().size ? 'Regional' : '') : '', (r.versions || []).map(v => v.value + (v.from ? ` (${v.from})` : '')).join(', ').replace(/\s+/g, ' '), u ? u.id : '', u ? plainPath(u.file) : '', u ? u.line : '',
+      plainPath(r.file).split('/').slice(0, -1).join('/'), r.file ? levelText(repoScan, r) : '']))];
 $('tm-copy').addEventListener('click', async () => {
-  const text = [['Template', 'Service version', 'Used by route', 'Route file', 'Line', 'File path', 'File', 'Repository'],
-    ...tmRows.flatMap(r => (r.uses.length ? r.uses : [null]).map(u => [r.resource, (r.versions || []).map(v => v.value + (v.from ? ` (${v.from})` : '')).join(', ').replace(/\s+/g, ' '), u ? u.id : '', u ? plainPath(u.file) : '', u ? u.line : '',
-      plainPath(r.file).split('/').slice(0, -1).join('/'), r.file ? r.file.split('/').pop() : 'not found', r.file ? levelText(repoScan, r) : '']))].map(cols => cols.join('\t')).join('\n');
+  const text = tsv(tmTable());
   try {
     await navigator.clipboard.writeText(text);
     setRepoStatus(`${tmRows.length} templates copied (tab-separated, pastes into Excel).`);
@@ -1469,7 +2115,9 @@ function drawRouteTable(scan) {
     <tr${r.overridden ? ' class="overridden"' : ''}>
       <td><code>${esc(r.id) || '<span class="none">(no id)</span>'}</code>${levelTag(scan, r)}</td>
       <td>${r.froms.map(u => `<code>${esc(u)}</code>${r.dups.includes(u) ? ' <span class="pill dup" title="Another route has the same From URI">duplicate</span>' : ''}`).join('<br>') || '<span class="none">(no from)</span>'}</td>
+      <td>${fileCountryTag(r.file) || regionalTag('No country in the file name')}</td>
       <td><a href="${esc(r.browse)}${cloud ? '#lines-' : '#'}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}:${r.line}</a></td>
+      <td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>
     </tr>`).join('');
   $('rm-table').hidden = !rmRows.length;
   $('rm-copy').hidden = !rmRows.length;
@@ -1485,7 +2133,21 @@ let bmRows = [];
 // prefix: of the element ids and the saved index; folders: the default names; oldFolders: an earlier
 // default, which moves to the new one. Returns { rows, map } (map: reads the files and draws the list).
 function componentList(prefix, folders, oldFolders = '') {
-  const self = { rows: [], map };
+  const self = { rows: [], map, draw };
+  function draw() {
+    if (!repoScan || !self.rows.length) return;
+    const scan = repoScan;
+    const cloud = Loc.isCloud(scan.cfg);
+    const at = (r, line) => `${esc(r.browse)}${line ? (cloud ? '#lines-' : '#') + line : ''}`;
+    $(prefix + '-table').querySelector('tbody').innerHTML = self.rows.map(r => `
+      <tr${r.overridden ? ' class="overridden"' : ''}>
+        <td>${r.component ? `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}${r.component.annotation !== 'Component' ? ` <small>@${esc(r.component.annotation)}</small>` : ''}${r.dup ? ' <span class="pill dup" title="Another class has the same component name">duplicate</span>' : ''}` : '<span class="none" title="No @Component, @Service, @Named or similar on this class">N/A</span>'}</td>
+        <td>${folderTag(plainPath(r.file)) || regionalTag('No country in the file path')}</td>
+        <td>${r.fqcn ? `<code>${esc(r.fqcn)}</code>${r.kind !== 'class' ? ` <small>${esc(r.kind)}</small>` : ''}${r.processor ? ' <span class="rf-tag" title="Implements Camel Processor">Processor</span>' : ''}` : '<span class="none">—</span>'}${levelTag(scan, r)}</td>
+        <td><a href="${at(r, r.line)}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}</a></td>
+        <td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>
+      </tr>`).join('');
+  }
   let current = 0;
   const key = prefix + 'Folder';
   $(prefix + '-folder').value = !store.get(key) || store.get(key) === oldFolders ? folders : store.get(key);
@@ -1541,11 +2203,12 @@ function componentList(prefix, folders, oldFolders = '') {
     // As in Bean: by Component (like Bean Id); then Processors without one; other classes last.
     const inOrder = (a, b) => (!a.component - !b.component) || byText(a.component ? a.component.name : '', b.component ? b.component.name : '') || (!a.processor - !b.processor) || a.level - b.level || byText(a.file, b.file);
     self.rows.sort(inOrder);
-    // The same component name on two classes: Spring would refuse to start.
+    // The same component name on two classes: Spring would refuse to start. Those of different countries are not loaded together.
+    const nameKey = r => `${(Country.ofFolder(plainPath(r.file), countryCodes()) || {}).code || ''} ${r.component.name}`;
     const count = new Map();
-    for (const r of self.rows) if (r.component) count.set(r.component.name, (count.get(r.component.name) || 0) + 1);
+    for (const r of self.rows) if (r.component) count.set(nameKey(r), (count.get(nameKey(r)) || 0) + 1);
     for (const r of self.rows) {
-      r.dup = !!r.component && count.get(r.component.name) > 1;
+      r.dup = !!r.component && count.get(nameKey(r)) > 1;
       r.fqcn = r.cls ? (r.pkg ? `${r.pkg}.${r.cls}` : r.cls) : '';
     }
     // The bases' classes, from their saved lists. A class or component name that is also here is overridden.
@@ -1555,17 +2218,8 @@ function componentList(prefix, folders, oldFolders = '') {
     self.rows = Family.markOverrides([...own, ...baseRows(scan, baseIndexes, r => ({
       component: r.name ? { name: r.name, explicit: r.explicit, annotation: r.annotation || 'Component' } : null,
       pkg: '', cls: r.cls, fqcn: r.cls, kind: r.kind || 'class', processor: !!r.processor, line: r.line,
-    }))], r => [r.component && `name ${r.component.name}`, r.fqcn && `class ${r.fqcn}`].filter(Boolean)).sort(inOrder);
-    const cloud = Loc.isCloud(scan.cfg);
-    const at = (r, line) => `${esc(r.browse)}${line ? (cloud ? '#lines-' : '#') + line : ''}`;
-    // Columns as in Bean, without Defined in: Component (like Bean Id), Class, File path (its folder), Java file.
-    $(prefix + '-table').querySelector('tbody').innerHTML = self.rows.map(r => `
-      <tr${r.overridden ? ' class="overridden"' : ''}>
-        <td>${r.component ? `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}${r.component.annotation !== 'Component' ? ` <small>@${esc(r.component.annotation)}</small>` : ''}${r.dup ? ' <span class="pill dup" title="Another class has the same component name">duplicate</span>' : ''}` : '<span class="none" title="No @Component, @Service, @Named or similar on this class">N/A</span>'}</td>
-        <td>${r.fqcn ? `<code>${esc(r.fqcn)}</code>${r.kind !== 'class' ? ` <small>${esc(r.kind)}</small>` : ''}${r.processor ? ' <span class="rf-tag" title="Implements Camel Processor">Processor</span>' : ''}` : '<span class="none">—</span>'}${levelTag(scan, r)}</td>
-        <td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>
-        <td><a href="${at(r, r.line)}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}</a></td>
-      </tr>`).join('');
+    }))], r => [r.component && `name ${nameKey(r)}`, r.fqcn && `class ${r.fqcn}`].filter(Boolean)).sort(inOrder);
+    draw();
     $(prefix + '-table').hidden = !self.rows.length;
     $(prefix + '-copy').hidden = !self.rows.length;
     // Bean Java files not in the repository may be found in this list: draw the Bean list again.
@@ -1587,9 +2241,10 @@ function componentList(prefix, folders, oldFolders = '') {
     ].filter(Boolean).join(' '), failed.length > 0);
   }
 
+  self.table = () => [['Component', 'Default name', 'Annotation', 'Country', 'Class', 'Camel Processor', 'Java file', 'File path', 'Repository'],
+      ...self.rows.map(r => [r.component ? r.component.name : 'N/A', r.component && !r.component.explicit ? 'yes' : '', r.component ? r.component.annotation : '', (Country.ofFolder(plainPath(r.file), countryCodes()) || {}).code || (countryCodes().size ? 'Regional' : ''), r.fqcn, r.processor ? 'yes' : '', r.file.split('/').pop(), plainPath(r.file).split('/').slice(0, -1).join('/'), levelText(repoScan, r)])];
   $(prefix + '-copy').addEventListener('click', async () => {
-    const text = [['Component', 'Default name', 'Annotation', 'Class', 'Camel Processor', 'File path', 'Java file', 'Repository'],
-      ...self.rows.map(r => [r.component ? r.component.name : 'N/A', r.component && !r.component.explicit ? 'yes' : '', r.component ? r.component.annotation : '', r.fqcn, r.processor ? 'yes' : '', plainPath(r.file).split('/').slice(0, -1).join('/'), r.file.split('/').pop(), levelText(repoScan, r)])].map(cols => cols.join('\t')).join('\n');
+    const text = tsv(self.table());
     try {
       await navigator.clipboard.writeText(text);
       setRepoStatus(`${self.rows.length} classes copied (tab-separated, pastes into Excel).`);
@@ -1627,30 +2282,35 @@ $('um-more').addEventListener('click', e => {
 });
 for (const id of ['pm-folder', 'um-folder']) $(id).addEventListener('input', suggestFolders);
 
-// Components sub-tab: sub-sub-tabs Processor, Util and Bean (Bean has the list below). Remembered in this browser.
-const BM_SUBS = ['processor', 'util', 'bean'];
-function showBmSub(name, focus = false) {
-  if (!BM_SUBS.includes(name)) name = 'bean';
-  for (const b of document.querySelectorAll('#bm-subtabs [data-bmsub]')) {
-    const on = b.dataset.bmsub === name;
-    b.setAttribute('aria-selected', String(on));
-    b.tabIndex = on ? 0 : -1;
-    if (on && focus) b.focus();
-  }
-  for (const p of document.querySelectorAll('#bm-result .bm-sub')) p.hidden = p.dataset.bmsub !== name;
-  store.set('bmSub', name);
+// The sub-sub-tabs inside a sub-tab's card: the chosen one is remembered in this browser (key).
+function innerTabs(rowId, cardId, key, first) {
+  const tabs = [...$(rowId).querySelectorAll('[data-bmsub]')];
+  const names = tabs.map(b => b.dataset.bmsub);
+  const show = (name, focus = false) => {
+    if (!names.includes(name)) name = first;
+    for (const b of tabs) {
+      const on = b.dataset.bmsub === name;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    }
+    for (const p of $(cardId).querySelectorAll('.bm-sub')) p.hidden = p.dataset.bmsub !== name;
+    store.set(key, name);
+  };
+  $(rowId).addEventListener('click', e => {
+    const b = e.target.closest('[data-bmsub]');
+    if (b) show(b.dataset.bmsub);
+  });
+  $(rowId).addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const now = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
+    show(names[(now + (e.key === 'ArrowRight' ? 1 : names.length - 1)) % names.length], true);
+  });
+  show(store.get(key) || first);
 }
-$('bm-subtabs').addEventListener('click', e => {
-  const b = e.target.closest('[data-bmsub]');
-  if (b) showBmSub(b.dataset.bmsub);
-});
-$('bm-subtabs').addEventListener('keydown', e => {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  e.preventDefault();
-  const now = BM_SUBS.findIndex(k => document.querySelector(`#bm-subtabs [data-bmsub="${k}"]`).getAttribute('aria-selected') === 'true');
-  showBmSub(BM_SUBS[(now + (e.key === 'ArrowRight' ? 1 : BM_SUBS.length - 1)) % BM_SUBS.length], true);
-});
-showBmSub(store.get('bmSub') || 'bean');
+innerTabs('ep-subtabs', 'eps-result', 'epSub', 'endpoint');
+innerTabs('bm-subtabs', 'bm-result', 'bmSub', 'bean');
 
 // Each bean's class is looked up in the whole repository, whatever its module (Loc.javaFinder), and by
 // the package and class written in the files of the Processor list, for a file in an unusual folder.
@@ -1723,9 +2383,10 @@ function drawBeanTable(scan, filesRead = bmFilesRead) {
   $('bm-note').hidden = !text;
 }
 
+const bmTable = () => [['Bean Id', 'Profile', 'Class', 'Class from', 'Java file', 'Found', 'Defined in', 'Line', 'Repository'],
+    ...bmRows.map(r => [r.id, r.profile, r.cls, r.via ? `${r.via} ${r.aliasOf || r.parent}` : '', r.java, r.how || r.found, plainPath(r.file), r.line, levelText(repoScan, r)])];
 $('bm-copy').addEventListener('click', async () => {
-  const text = [['Bean Id', 'Profile', 'Class', 'Class from', 'Java file', 'Found', 'Defined in', 'Line', 'Repository'],
-    ...bmRows.map(r => [r.id, r.profile, r.cls, r.via ? `${r.via} ${r.aliasOf || r.parent}` : '', r.java, r.how || r.found, plainPath(r.file), r.line, levelText(repoScan, r)])].map(cols => cols.join('\t')).join('\n');
+  const text = tsv(bmTable());
   try {
     await navigator.clipboard.writeText(text);
     setRepoStatus(`${bmRows.length} beans copied (tab-separated, pastes into Excel).`);
@@ -1734,8 +2395,9 @@ $('bm-copy').addEventListener('click', async () => {
   }
 });
 
+const rmTable = () => [['Route Id', 'From URI', 'Country', 'File', 'Line', 'File path', 'Repository'], ...rmRows.map(r => [r.id, r.froms.join(', '), fileCountries(r.file).join(', ') || (countryCodes().size ? 'Regional' : ''), r.file.split('/').pop(), r.line, plainPath(r.file).split('/').slice(0, -1).join('/'), levelText(repoScan, r)])];
 $('rm-copy').addEventListener('click', async () => {
-  const text = [['Route Id', 'From URI', 'File', 'Line', 'Repository'], ...rmRows.map(r => [r.id, r.froms.join(', '), plainPath(r.file), r.line, levelText(repoScan, r)])].map(cols => cols.join('\t')).join('\n');
+  const text = tsv(rmTable());
   try {
     await navigator.clipboard.writeText(text);
     setRepoStatus(`${rmRows.length} routes copied (tab-separated, pastes into Excel).`);
@@ -1764,10 +2426,77 @@ function repoTreeOf(paths, base) {
 
 // Folders start hidden (as in Route flow); Expand all / Hide all, and a filter that shows only the
 // files whose name or path contains the text, with their folders expanded.
+let natureFilter = null;  // the nature shown in Folders ('' for Other, CHECK for the files to check), null for all
+const CHECK = '\u0001check';
+// The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
+// they are meant to have. map: reads the list again.
+const repoLists = () => [
+  { key: 'ep', label: 'Endpoint File', box: 'ep-folder', folders: EP_FOLDERS, ext: '.java', natures: ['Endpoint', 'Controller'], map: () => mapEndpoints() },
+  { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['API'], map: () => apiFileList.map() },
+  { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
+  { key: 'rm', label: 'Routes', box: 'rm-folder', folders: RM_FOLDERS, ext: '.xml', natures: ['Route', 'Spring beans'], map: () => mapRoutes() },
+  { key: 'pm', label: 'Processor', box: 'pm-folder', folders: 'processor, processors', ext: '.java', natures: ['Processor', 'Util'], map: () => processorList.map() },
+  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Util', 'Processor'], map: () => utilList.map() },
+  { key: 'tm', label: 'Template', box: 'tm-folder', folders: TM_FOLDERS, ext: TM_FILES, natures: ['Template'], map: () => mapTemplates() },
+];
+// The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
+const listsOfFile = (scan, path) => {
+  const boxes = repoLists().map(l => $(l.box).value.trim() || l.folders);
+  const sign = JSON.stringify(boxes);
+  if (!scan.inLists || scan.inLists.sign !== sign) {
+    const isTest = Loc.isTestFile(scan.folder + '/');
+    const files = isTest ? scan.files : scan.files.filter(p => !Loc.isTestFile(p));
+    scan.inLists = { sign, sets: repoLists().map((l, i) => ({ list: l, files: new Set(Loc.filesInFolders(files, folderNames(boxes[i]), l.ext)) })) };
+  }
+  return scan.inLists.sets.filter(s => s.files.has(path)).map(s => s.list);
+};
+// A file to check: its name says it is for a list (by its nature) that does not pick it, e.g. remittance/FeeProcessor.java.
+// The lists it is meant for, or null.
+const missedBy = (scan, path) => {
+  const n = natureOfFile(scan, path);
+  if (!n) return null;
+  const meant = repoLists().filter(l => l.natures.includes(n.name));
+  const inLists = listsOfFile(scan, path).map(l => l.key);
+  if (!meant.length || meant.some(l => inLists.includes(l.key))) return null;
+  // Its own list first: a Util is offered the Util list, a Controller the Controller list.
+  return [...meant.filter(l => l.natures[0] === n.name), ...meant.filter(l => l.natures[0] !== n.name)];
+};
+const natureOfFile = (scan, path) => {
+  if (!scan.natures || scan.natures.rules !== store.get('natures')) {
+    const rules = natureRules();
+    scan.natures = { rules: store.get('natures'), of: new Map(scan.files.map(p => [p, Natures.natureOf(p, rules)])) };
+  }
+  return scan.natures.of.get(path);
+};
+function drawNatureFilter(scan, matching) {
+  const counts = new Map();
+  for (const p of matching) { const n = (natureOfFile(scan, p) || {}).name || ''; counts.set(n, (counts.get(n) || 0) + 1); }
+  const toCheck = matching.filter(p => missedBy(scan, p)).length;
+  if (natureFilter != null && !counts.has(natureFilter) && !(natureFilter === CHECK && toCheck)) natureFilter = null;
+  const order = natureRules().map(r => r.name);
+  const keys = [...counts.keys()].sort((a, b) => (a ? order.indexOf(a) : 1e9) - (b ? order.indexOf(b) : 1e9));
+  const button = (key, label, title, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-nature="${key == null ? '\u0000' : esc(key)}" aria-pressed="${natureFilter === key}" title="${esc(title)}">${esc(label)}</button>`;
+  $('repo-nature').innerHTML = `<span>Nature:</span>${button(null, `All ${matching.length}`, 'Every file')}` +
+    keys.map(k => button(k, `${k || 'Other'} ${counts.get(k)}`, k ? `By the rules in Settings › File natures: ${natureRules().find(r => r.name === k).patterns.map(p => p.text).join(', ')}` : 'No rule in Settings › File natures fits these')).join('') +
+    (toCheck ? button(CHECK, `Check ${toCheck}`, 'Named like the files of a list of this tab (by its nature), but not in that list: its folder is not in the list\'s folder box', 'nature-check') : '');
+  $('repo-nature').hidden = !matching.length;
+}
+$('repo-nature').addEventListener('click', e => {
+  const b = e.target.closest('button[data-nature]');
+  if (!b || !repoScan) return;
+  natureFilter = b.dataset.nature === '\u0000' ? null : b.dataset.nature;
+  drawRepoTree();
+  const again = [...$('repo-nature').querySelectorAll('button')].find(x => x.getAttribute('aria-pressed') === 'true');
+  if (again) again.focus();
+});
+
 function drawRepoTree() {
   const scan = repoScan;
   const text = $('repo-filter').value.trim().toLowerCase();
-  const shown = text ? scan.files.filter(p => p.toLowerCase().includes(text)) : scan.files;
+  const matching = text ? scan.files.filter(p => p.toLowerCase().includes(text)) : scan.files;
+  drawNatureFilter(scan, matching);
+  const shown = natureFilter == null ? matching : natureFilter === CHECK ? matching.filter(p => missedBy(scan, p)) : matching.filter(p => ((natureOfFile(scan, p) || {}).name || '') === natureFilter);
+  scan.shown = shown;
   const tree = repoTreeOf(shown, scan.folder);
   const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
   const link = path => {
@@ -1776,13 +2505,21 @@ function drawRepoTree() {
   const draw = (node, prefix) => {
     const dirs = [...node.dirs.entries()].sort((a, b) => byName(a[0], b[0])).map(([name, child]) => {
       const key = prefix ? `${prefix}/${name}` : name;
-      const open = text || scan.open.has(key);
+      const open = text || natureFilter != null || scan.open.has(key);
       return `<li><details class="repo-dir" data-key="${esc(key)}"${open ? ' open' : ''}><summary><span class="repo-name">${esc(name)}/</span>` +
         ` <span class="repo-count">${child.count} file${child.count === 1 ? '' : 's'}</span></summary><ul>${draw(child, key)}</ul></details></li>`;
     });
     const files = node.files.sort((a, b) => byName(a.name, b.name)).map(f => {
       const href = link(f.path);
-      return `<li class="repo-file">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(f.path)}">${esc(f.name)}</a>` : esc(f.name)}</li>`;
+      const n = natureOfFile(scan, f.path);
+      const tag = n ? ` <span class="nature" title="${esc(`By the rule ${n.name}=${n.pattern} (Settings › File natures)`)}">${esc(n.name)}</span>` : '';
+      // The lists that pick it; a file that its name says is for a list it is not in: what to add to that list's box.
+      const lists = listsOfFile(scan, f.path).map(l => `<span class="in-list" title="${esc(`Picked by Repository › ${l.label} (its folder box)`)}">${esc(l.label)} list</span>`).join('');
+      const meant = missedBy(scan, f.path);
+      const entry = meant && addEntry(f.path, n);
+      const check = meant ? ` <span class="in-list missed" title="${esc(`Named like a ${n.name}, but not in the ${meant.map(l => l.label).join(' or ')} list: its folder is not in that list's folder box`)}">not in ${esc(meant.map(l => l.label).join(' or '))} list</span>` +
+        (entry ? ` <button type="button" class="link add-to-list" data-list="${meant[0].key}" data-entry="${esc(entry)}" title="${esc(`Adds ${entry} to the folder box of ${meant[0].label} and reads that list again`)}">+ ${esc(meant[0].label)}: ${esc(entry)}</button>` : '') : '';
+      return `<li class="repo-file">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" title="${esc(f.path)}">${esc(f.name)}</a>` : esc(f.name)}${tag}${lists}${check}</li>`;
     });
     return dirs.join('') + files.join('');
   };
@@ -1790,8 +2527,9 @@ function drawRepoTree() {
   $('repo-tree').innerHTML = shown.length
     ? `<div class="repo-root">${esc(top)}/</div><ul>${draw(tree, '')}</ul>`
     : `<p class="note">${text ? `No file name or path contains “${esc(text)}”.` : 'No files in this folder.'}</p>`;
+  $('repo-copy').hidden = !shown.length;
   const folders = $('repo-tree').querySelectorAll('details.repo-dir').length;
-  $('repo-state').textContent = text
+  $('repo-state').textContent = text || natureFilter != null
     ? `${shown.length} of ${scan.files.length} files match`
     : `${scan.files.length} file${scan.files.length === 1 ? '' : 's'}, ${folders} folder${folders === 1 ? '' : 's'}`;
 }
@@ -1811,13 +2549,58 @@ for (const [id, open] of [['repo-expand', true], ['repo-hide', false]]) {
     }
   });
 }
+// What to add to a list's folder box for a file it missed: its folder (a version or impl folder counts for the one
+// above) with the pattern of its nature when that is a file name: remittance/*Processor.java.
+function addEntry(path, nature) {
+  const folders = path.split('/').slice(0, -1);
+  while (folders.length > 1 && /^(v?\d[\d._]*|impl)$/i.test(folders[folders.length - 1])) folders.pop();
+  const folder = folders.pop();
+  if (!folder) return '';
+  return nature.pattern.includes('/') ? folder : `${folder}/${nature.pattern}`;
+}
+$('repo-tree').addEventListener('click', e => {
+  const b = e.target.closest('button.add-to-list');
+  if (!b || !repoScan) return;
+  const list = repoLists().find(l => l.key === b.dataset.list);
+  const box = $(list.box);
+  box.value = [...folderNames(box.value.trim() || list.folders), b.dataset.entry].join(', ');
+  box.dispatchEvent(new Event('input'));
+  setRepoStatus(`${b.dataset.entry} added to the folders of ${list.label}; reading that list again.`);
+  list.map();
+  drawRepoTree();
+});
+// The folder boxes change which lists pick a file.
+for (const id of ['ep-folder', 'af-folder', 'cf-folder', 'rm-folder', 'pm-folder', 'um-folder', 'tm-folder']) $(id).addEventListener('input', () => { if (repoScan && !$('repo-result').hidden) drawRepoTree(); });
+
+// The files as a table (header first), with their nature: Copy (those shown) and Export (all).
+function folderTable(paths) {
+  const scan = repoScan;
+  return [['File', 'Nature', 'In lists', 'Check', 'File path', 'Rule'],
+    ...[...paths].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(p => {
+      const n = natureOfFile(scan, p);
+      const meant = missedBy(scan, p);
+      return [p.split('/').pop(), n ? n.name : 'Other', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
+    })];
+}
+// Copy: the files shown, with their nature.
+$('repo-copy').addEventListener('click', async () => {
+  if (!repoScan) return;
+  const rows = folderTable(repoScan.shown).slice(1);
+  const text = tsv(folderTable(repoScan.shown));
+  try {
+    await navigator.clipboard.writeText(text);
+    setRepoStatus(`${rows.length} files copied (tab-separated, pastes into Excel).`);
+  } catch {
+    setRepoStatus('Clipboard not available in this browser.', true);
+  }
+});
 let repoFilterTimer = null;
 $('repo-filter').addEventListener('input', () => {
   clearTimeout(repoFilterTimer);
   repoFilterTimer = setTimeout(() => { if (repoScan) drawRepoTree(); }, 150);
 });
 
-// ---- Find Endpoint (Enterprise tab): the API looked up in the Endpoint indexes of this Bitbucket URL ----
+// ---- Find Endpoint (Enterprise Trace tab): the API looked up in the Endpoint indexes of this Bitbucket URL ----
 
 let findMatches = [];
 
@@ -1827,23 +2610,30 @@ const ago = t => {
 };
 
 // The route files of Endpoint methods, from the Routes indexes: the routes whose <from uri> has
-// _methodName as a whole name (as the Route matching does): in the Endpoint's repository and its family
+// _methodName as a whole name, or is direct:methodName (as the Route matching does): in the Endpoint's repository and its family
 // (without the routes of a base that are overridden), else in the first other one that has any.
-// Returns { project, repo, files: [{ file, ids, project, repo }], elsewhere } or { none: 'index' | 'match' }.
+// The files for the API's country come first, then the regional ones (Country.pickFiles); left: those for other countries,
+// for the Reference Files.
+// Returns { project, repo, files: [{ file, ids, project, repo }], elsewhere, left: [the same], others } or { none: 'index' | 'match' }.
 function routeFilesFor(methodNames, project, repo) {
   const indexes = rmIndexes($('conn-url').value);
   if (!indexes.length) return { none: 'index' };
   const names = [...new Set(methodNames.filter(Boolean))];
   if (!names.length) return { none: 'match' };
-  const rx = new RegExp(`_(?:${names.map(n => n.replace(/\$/g, '\\$')).join('|')})(?![\\w$])`);
-  const hits = indexes.flatMap(ix => ix.rows.filter(r => Camel.fromUris(r).some(u => rx.test(u))).map(r => ({ ...r, project: ix.project, repo: ix.repo })));
+  const isFor = Java.routeUriTest(names);
+  const hits = indexes.flatMap(ix => ix.rows.filter(r => Camel.fromUris(r).some(isFor)).map(r => ({ ...r, project: ix.project, repo: ix.repo })));
   if (!hits.length) return { none: 'match' };
   const family = familyFor({ project, repo });
   for (const h of hits) h.level = levelIn(family, h);
   const same = hits.filter(h => h.level < family.length);
-  const use = same.length ? Family.markOverrides(same, Family.routeKeys).filter(h => !h.overridden) : hits.filter(h => Family.sameRepo(h, hits[0]));
-  const files = filesOf(use.map(h => ({ ...h, what: h.id || h.from })));
-  return { project: files[0].project, repo: files[0].repo, files, routes: use, elsewhere: hits.length - (same.length || use.length) };
+  const found = same.length ? Family.markOverrides(same, h => routeKeysOf(h, h.file)).filter(h => !h.overridden) : hits.filter(h => Family.sameRepo(h, hits[0]));
+  const { use, left, others } = Country.pickFiles(found, h => h.file, apiCode($('api').value), countryCodes());
+  const asFiles = list => filesOf(list.map(h => ({ ...h, what: h.id || h.from })));
+  const files = asFiles(use);
+  const home = files[0];
+  const rank = f => Country.fileRank(f.file, apiCode($('api').value), countryCodes());
+  files.sort((a, b) => rank(a) - rank(b));
+  return { project: home.project, repo: home.repo, files, routes: use, elsewhere: hits.length - (same.length || found.length), left: asFiles(left), others };
 }
 
 // The files of some rows ({ file, project, repo, level, what }), each once with what it is for in ids: those of
@@ -1858,8 +2648,11 @@ function filesOf(rows) {
   return [...byFile.values()].sort((a, b) => a.level - b.level || a.file.localeCompare(b.file, undefined, { numeric: true }));
 }
 
+// Reference Files with those of other countries after them, each once.
+const withOthers = (files, left) => [...files, ...left.filter(l => !files.some(f => f.file === l.file && Family.sameRepo(f, l)))];
+
 // For messages: the files with what they are for, and their repository when it is not `home`.
-const fileNames = (files, home) => files.map(f => `<code>${esc(f.file.split('/').pop())}</code> (${f.ids.map(esc).join(', ')}${Family.sameRepo(f, home) ? '' : `; in ${esc(f.repo)}`})`).join(', ');
+const fileNames = (files, home) => files.map(f => `<code>${esc(f.file.split('/').pop())}</code>${fileCountries(f.file).length ? ` ${fileCountryTag(f.file, apiCode($('api').value))}` : ''} (${f.ids.map(esc).join(', ')}${Family.sameRepo(f, home) ? '' : `; in ${esc(f.repo)}`})`).join(', ');
 
 // A file row filled in with a file { file, project, repo }; ext: its extension.
 function setFileRow(box, row, { file, project, repo }, ext) {
@@ -1892,14 +2685,34 @@ function setXmlRows(box, key, files) {
   rows.forEach((f, i) => setFileRow(box, f, files[i], '.xml'));
 }
 
+// The fixed values that route files give an exchange property, for a <toD uri="direct:${exchangeProperty[X]}"/> whose own
+// file has none: those in the pulled files (pulled: [{ name, value, lines, file, project, repo }]) and the Routes indexes of the
+// family. As for route files, those of the country's files and the regional ones; for other countries only without any of these.
+// { calls: [{ value, places: [{ file, lines, project, repo }] }], wide: true, left: number of values for other countries only,
+// foreign: calls are of other countries, noValues: an index was made before values were recorded, noIndex: there is none }.
+function propertyValuesFor(name, country, family, pulled) {
+  const ixs = family.flatMap(r => rmIndexes($('conn-url').value).filter(x => Family.sameRepo(x, r)));
+  const uid = r => `${Family.nameOf(r)}/${r.file}`;
+  const have = new Set(pulled.map(uid));
+  const all = [...pulled, ...ixs.flatMap(ix => (ix.values || []).map(v => ({ ...v, project: ix.project, repo: ix.repo }))).filter(v => !have.has(uid(v)))].filter(v => v.name === name);
+  const { use, left, others } = Country.pickFiles(all, v => v.file, country, countryCodes());
+  const calls = [];
+  for (const { value, lines, file, project, repo } of use) {
+    let c = calls.find(x => x.value === value);
+    if (!c) calls.push(c = { value, places: [] });
+    c.places.push({ file, lines, project, repo });
+  }
+  return { calls, wide: true, left: new Set(left.map(v => v.value).filter(v => !calls.some(c => c.value === v))).size, foreign: others, noValues: ixs.some(ix => !ix.values), noIndex: !ixs.length };
+}
+
 // The route files the found routes lead to: their direct:/seda:/vm: calls followed through the
 // Routes index of that repository, then those of its bases (by <from uri>, else route id, as the Route flow
 // does), and on from the routes reached. Files already pulled or among the Endpoint Files are left out.
 // Returns { files: [{ file, ids, project, repo }], missing: [names], old: true when the index has no calls yet,
-// noIndex: the repositories of the family without a Routes index }.
+// noIndex: the repositories of the family without a Routes index, noValues: as in propertyValuesFor }.
 // have: [{ file, project, repo }], those files. pulledRows: routes of files already pulled ({ id, from,
-// calls, line, file, project, repo }), looked up first in their repository.
-function referenceFilesFor(startRoutes, project, repo, have, pulledRows = []) {
+// calls, line, file, project, repo }), looked up first in their repository; pulledValues: see propertyValuesFor.
+function referenceFilesFor(startRoutes, project, repo, have, pulledRows = [], pulledValues = []) {
   const family = familyFor({ project, repo });
   const ofFamily = indexes => family.flatMap(r => indexes.filter(x => Family.sameRepo(x, r)));
   const ixs = ofFamily(rmIndexes($('conn-url').value));
@@ -1910,26 +2723,44 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = []) {
   const uid = r => `${Family.nameOf(r)}/${r.file}`;
   const byFrom = new Map();
   const byId = new Map();
+  const put = (map, n, r) => { if (n) map.set(n, [...(map.get(n) || []), r]); };
   for (const r of all) {
-    for (const n of Camel.fromUris(r).map(Camel.internalName)) if (n && !byFrom.has(n)) byFrom.set(n, r);
-    if (r.id && !byId.has(r.id)) byId.set(r.id, r);
+    for (const n of new Set(Camel.fromUris(r).map(Camel.internalName))) put(byFrom, n, r);
+    put(byId, r.id, r);
   }
+  // Of several routes of that name, the first one for the country: the API's, else that of the file of the first route.
+  const codes = countryCodes();
+  const api = apiCode($('api').value);
+  // On a tie, the one in the calling file.
+  const best = (list, country, from) => (list ? [...list].sort((a, b) => Country.fileRank(a.file, country, codes) - Country.fileRank(b.file, country, codes) || (uid(b) === uid(from)) - (uid(a) === uid(from)))[0] : null);
   const seen = new Set();
-  const queue = startRoutes.map(s => all.find(r => uid(r) === uid(s) && r.line === s.line) || s);
+  const queue = startRoutes.map(s => ({ r: all.find(r => uid(r) === uid(s) && r.line === s.line) || s, country: api || fileCountries(s.file)[0] || '' }));
   const reached = [];
   const visited = [];
   const missing = [];
+  let noValues = false;
   while (queue.length && seen.size < 1000) {
-    const r = queue.shift();
-    const key = `${uid(r)}:${r.line}`;
+    const { r, country } = queue.shift();
+    const key = `${country} ${uid(r)}:${r.line}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    visited.push(r);
-    for (const name of r.calls || []) {
-      const t = byFrom.get(name) || byId.get(name);
+    visited.push({ r, country });
+    // A name with a property in it: the routes that the values from the other files lead to.
+    const calls = (r.calls || []).flatMap(name => {
+      const property = Camel.propertyIn(name);
+      if (!property) return [name];
+      const found = propertyValuesFor(property, country, family, pulledValues);
+      if (found.noValues) noValues = true;
+      if (!found.calls.length) return [name];
+      return found.calls.map(c => Camel.withValue(name, c.value)).map(n => Camel.internalName(n) || (/^[a-z-]+:/i.test(n) ? '' : n)).filter(Boolean);
+    });
+    const fixed = r.fixed || [];
+    const here = (map, name) => (fixed.includes(name) || !(r.calls || []).includes(name) ? (map.get(name) || []).find(x => uid(x) === uid(r)) : null);
+    for (const name of new Set(calls)) {
+      const t = here(byFrom, name) || here(byId, name) || best(byFrom.get(name), country, r) || best(byId.get(name), country, r);
       if (!t) { if (!missing.includes(name)) missing.push(name); continue; }
       reached.push(t);
-      queue.push(t);
+      queue.push({ r: t, country });
     }
   }
   const skip = new Set([...have, ...pulledRows].map(uid));
@@ -1937,9 +2768,10 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = []) {
   // The beans those routes use (bean:x, <bean ref>, <process ref>): the XML file defining each, from
   // the Beans index. A bean without an XML definition (e.g. an annotated @Component) is skipped.
   const beans = ofFamily(bmIndexes($('conn-url').value)).flatMap(ix => ix.rows.map(b => ({ ...b, ix })));
-  for (const name of [...new Set(visited.flatMap(r => r.beans || []))]) {
+  for (const use of new Set(visited.flatMap(({ r, country }) => (r.beans || []).map(b => JSON.stringify([b, country]))))) {
+    const [name, country] = JSON.parse(use);
     // The first definition, and those of other profiles; with the files of their parents.
-    const named = beans.filter(b => b.id === name);
+    const named = Country.pickFiles(beans.filter(b => b.id === name), b => b.file, country, codes).use;
     const defs = named.filter((b, i) => b.profile || named.findIndex(x => !x.profile) === i || i === 0);
     for (const d of defs) {
       for (const f of [d.file, ...(d.chain || [])]) {
@@ -1949,7 +2781,7 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = []) {
     }
   }
   for (const t of reached) rows.push({ ...t, what: t.id || t.from });
-  return { files: filesOf(rows.filter(r => !skip.has(uid(r)))), missing, old, noIndex: family.filter(r => !ixs.some(x => Family.sameRepo(x, r))) };
+  return { files: filesOf(rows.filter(r => !skip.has(uid(r)))), missing, old, noValues, noIndex: family.filter(r => !ixs.some(x => Family.sameRepo(x, r))) };
 }
 
 // Adds Reference File rows for files not in the Route box yet (empty rows are used first).
@@ -1971,6 +2803,9 @@ function addReferenceRows(files) {
   rememberFilled(box, added);
 }
 
+// The property values in pulled route files, for propertyValuesFor.
+const pulledValuesOf = files => files.filter(f => f.content != null && f.loc).flatMap(f => Camel.fileValues(f.content).map(v => ({ ...v, file: f.loc.path, project: f.loc.project, repo: f.loc.repo })));
+
 // During Pull: the route files the pulled Endpoint Files' routes call (for the API's Endpoint
 // methods), added as Reference Files and pulled into `results`. Returns { html, bad } or null.
 async function addCalledRouteFiles(results, apiPath, conn) {
@@ -1979,26 +2814,33 @@ async function addCalledRouteFiles(results, apiPath, conn) {
   if (!pulled.some(r => r.key === 'route') || !endpoint) return null;
   const names = [...new Set(Java.traceFlows({ endpoint: endpoint.content, endpointRows: endpointRowsOf(endpoint), apiPath }).rows.map(r => r.endpoint.name))];
   if (!names.length) return null;
-  const rows = pulled.flatMap(f => Camel.parseRoutes(f.content).map(rt => ({ id: rt.id, from: rt.from, froms: Camel.fromUris(rt), calls: Camel.routeCalls(rt), beans: Camel.routeBeans(rt), line: rt.line, file: f.loc.path, project: f.loc.project, repo: f.loc.repo, key: f.key })));
-  const rx = new RegExp(`_(?:${names.map(n => n.replace(/\$/g, '\\$')).join('|')})(?![\\w$])`);
-  const start = rows.filter(r => r.key === 'route' && Camel.fromUris(r).some(u => rx.test(u)));
+  const rows = pulled.flatMap(f => Camel.parseRoutes(f.content).map(rt => ({ id: rt.id, from: rt.from, froms: Camel.fromUris(rt), calls: Camel.routeCalls(rt), fixed: Camel.propertyCalls(rt), beans: Camel.routeBeans(rt), line: rt.line, file: f.loc.path, project: f.loc.project, repo: f.loc.repo, key: f.key })));
+  const isFor = Java.routeUriTest(names);
+  const start = Country.pickFiles(rows.filter(r => r.key === 'route' && Camel.fromUris(r).some(isFor)), r => r.file, apiCode(apiPath), countryCodes()).use;
   if (!start.length) return null;
   const { project, repo, ref } = pulled.find(r => r.key === 'route').loc;
-  const refs = referenceFilesFor(start, project, repo, pulled.map(f => ({ file: f.loc.path, project: f.loc.project, repo: f.loc.repo })), rows);
+  const refs = referenceFilesFor(start, project, repo, pulled.map(f => ({ file: f.loc.path, project: f.loc.project, repo: f.loc.repo })), rows, pulledValuesOf(pulled));
+  // Those for other countries with a route for the same method, from the Routes index.
+  const same = routeFilesFor(names, project, repo);
+  const here = familyFor({ project, repo });
+  const others = (same.left || []).filter(l => here.some(x => Family.sameRepo(x, l)) && !refs.files.some(f => f.file === l.file && Family.sameRepo(f, l)) &&
+    !pulled.some(f => f.loc.path === l.file && Family.sameRepo(f.loc, l)));
   const missing = refs.missing.length ? ` Not found in the pulled files or the Routes index: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}.` : '';
-  if (!refs.files.length) {
+  if (!refs.files.length && !others.length) {
     if (!refs.missing.length) return null;
     const hint = refs.noIndex.length ? ` Scan ${refs.noIndex.map(r => esc(Family.nameOf(r))).join(' and ')} in the <a href="#" data-tab="repo">Repository</a> tab (Routes) to find them.`
-      : refs.old ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again (this Routes index has no route calls and beans yet).' : '';
+      : refs.old ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again (this Routes index has no route calls and beans yet).'
+      : refs.noValues ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again (this Routes index has no property values yet).' : '';
     return { html: `Reference:${missing}${hint}`, bad: true };
   }
-  addReferenceRows(refs.files);
-  const added = await Promise.all(refs.files.map(f => fetchFile({ key: 'routeRef', label: 'Reference Route', url: f.file },
+  const all = [...refs.files, ...others];
+  addReferenceRows(all);
+  const added = await Promise.all(all.map(f => fetchFile({ key: 'routeRef', label: 'Reference Route', url: f.file },
     { ...conn, project: f.project, repo: f.repo, branch: Family.sameRepo(f, { project, repo }) ? ref : '' }, conn)));
   results.push(...added);
   const failed = added.filter(a => a.error).length;
   return {
-    html: `Reference: ${refs.files.length} Reference File${refs.files.length === 1 ? '' : 's'} added from the Routes and Beans indexes and pulled, the route files that the routes call and the files defining the beans they use: ${fileNames(refs.files, { project, repo })}.${failed ? ` ${failed} could not be pulled.` : ''}${missing}`,
+    html: `Reference: ${all.length} Reference File${all.length === 1 ? '' : 's'} added from the Routes and Beans indexes and pulled${refs.files.length ? `, the route files that the routes call and the files defining the beans they use: ${fileNames(refs.files, { project, repo })}` : ''}${others.length ? `${refs.files.length ? ';' : ','} for ${apiCode(apiPath) ? 'other countries' : 'a country'}: ${fileNames(others, { project, repo })}` : ''}.${failed ? ` ${failed} could not be pulled.` : ''}${missing}`,
     bad: failed > 0,
   };
 }
@@ -2006,14 +2848,168 @@ async function addCalledRouteFiles(results, apiPath, conn) {
 // ---- The APIController box, filled in from the Endpoint during Pull ----
 
 const apictlRows = () => parts.find(p => p.key === 'apictl').files;
+const emptyApictl = () => apictlRows().filter(f => !f.name.value.trim() && !f.url.value.trim());
+
+// The empty API and Controller Files filled in from the API File and Controller lists: the files with a method of
+// the Endpoint method's name (Java.findApiFiles). endpoint: { project, repo, file, cls }. Files filled in stay.
+// sureOnly: not those that fit by the method name only.
+// Returns { html, filled: [{ f, at: { path, project, repo } }] }.
+function fillFromLists(names, endpoint, sureOnly = false) {
+  const none = { html: '', filled: [] };
+  const empty = emptyApictl();
+  if (!empty.length || !names.length) return none;
+  const box = parts.find(p => p.key === 'apictl');
+  const family = familyFor(endpoint);
+  const boxRepo = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
+  const partly = empty.length < apictlRows().length;
+  if (partly && !family.some(r => Family.sameRepo(r, boxRepo))) return none;
+  const lists = { api: methodRows('af', family), controller: methodRows('cf', family) };
+  if (!lists.api && !lists.controller) return { ...none, noList: true };
+  // A file in the folder of a country (api/sg/PaymentApi.java) is for that country: its own first, then the regional ones.
+  const code = apiCode($('api').value);
+  const codes = countryCodes();
+  const notEndpoint = r => !(Family.sameRepo(r, endpoint) && r.file === endpoint.file);
+  const rowsOf = list => { const fits = rows => rows.filter(r => names.includes(r.name) && notEndpoint(r)); return list ? (fits(list.mine).length ? fits(list.mine) : fits(list.others)) : []; };
+  const found = Java.findApiFiles(rowsOf(lists.api), rowsOf(lists.controller), names, endpoint.cls, {
+    rank: r => Country.folderRank(r.file, code, codes), plain: (word, r) => Country.plainWord(word, r ? r.file : endpoint.file, codes),
+  });
+  const hits = empty.filter(f => found[f.key] && found[f.key].row && (found[f.key].sure || !sureOnly));
+  const home = family[0];
+  if (!partly && hits.length) {
+    box.$('project').value = home.project;
+    box.$('repo').value = home.repo;
+  }
+  const filled = hits.map(f => {
+    const { row } = found[f.key];
+    setFileRow(box, f, { file: row.file, project: row.project, repo: row.repo }, '.java');
+    return { f, at: { path: row.file, project: row.project, repo: row.repo }, row, sure: found[f.key].sure };
+  });
+  if (filled.length) {
+    refreshBox(box, filled.map(x => x.f));
+    rememberFilled(box, filled.map(x => x.f));
+  }
+  const method = esc(names.join(', '));
+  const several = empty.filter(f => found[f.key] && found[f.key].several).map(f => ` ${f.title}: ${found[f.key].several.length} files have ${method}(), so none was chosen: ${found[f.key].several.slice(0, 8).map(r => `<code>${esc(r.file.split('/').pop())}</code> ${folderTag(r.file, code)}`.trim()).join(', ')}.`).join('');
+  const missing = empty.filter(f => !found[f.key]).map(f => f.title);
+  return {
+    filled,
+    html: (filled.length ? `APIController: ${filled.map(({ f }) => f.title).join(' and ')} filled in from the Repository lists, by the method ${method}(): ${filled.map(({ at, row, sure }) =>
+      `<code>${esc(at.path.split('/').pop())}</code>${Country.ofFolder(at.path, codes) ? ` ${folderTag(at.path, code)}` : ''} (line ${row.line}${
+      Country.folderRank(at.path, code, codes) === 2 ? `; for ${esc(Country.ofFolder(at.path, codes).name)}, there is none ${code ? `for ${esc(codes.get(code) || code)} or regional` : 'that is regional'}: check it` : sure ? '' : '; only the method name fits: check it'}${Family.sameRepo(at, home) ? '' : `; in ${esc(at.repo)}`})`).join(', ')}.` : `APIController: nothing filled in from the Repository lists.`) + several +
+      (missing.length ? ` No ${missing.join(' or ')} in the lists has ${method}().` : ''),
+  };
+}
+
+// The rows of the Controller list for a Controller file, at: { project, repo, path }.
+function controllerRows(at) {
+  const list = at && methodRows('cf', familyFor(at));
+  return list ? [...list.mine, ...list.others].filter(r => r.file === at.path && Family.sameRepo(r, at)) : [];
+}
+// How well a Java file suits the country traced (Country.folderRank): that of the API, else that of the Controller file.
+function commandRank(controllerPath) {
+  const codes = countryCodes();
+  const api = apiCode($('api').value);
+  const code = api || (api == null ? null : (Country.ofFolder(controllerPath, codes) || {}).code || '');
+  return { code, rank: p => Country.folderRank(plainPath(p), code, codes) };
+}
+// The Command file of a row of the Controller list: { at: { project, repo, path } }, { several: [files] } or null.
+// old: the list was made before all files of the class were saved, and there may be one for the country.
+function commandOf(row) {
+  const { code, rank } = commandRank(row.file);
+  const files = row.commandFiles || (row.commandFile ? [row.commandFile] : row.commandSeveral || []);
+  const hit = row.handler ? Loc.handlerFile(files, row.listed, Java.handlerClass(row.handler.handler), rank) : null;
+  const old = !row.commandFiles && !!code && !(hit && hit.file && rank(hit.file) === 0);
+  return old ? { old } : hit && hit.file ? { at: Family.locate(hit.file, row.ix) } : hit;
+}
+// A method's handler in the Controller list, for Java.traceFlows.
+function listedHandlers(at) {
+  const rows = controllerRows(at);
+  return name => (rows.find(r => r.name === name && r.handler) || {}).handler || null;
+}
+
+// Puts a Java file in the Command box. at: { project, repo, path }.
+function fillCommandBox(at) {
+  const box = parts.find(p => p.key === 'command');
+  const segs = at.path.split('/');
+  box.$('project').value = at.project;
+  box.$('repo').value = at.repo;
+  box.files[0].name.value = segs.pop().replace(/\.java$/i, '');
+  box.$('path').value = segs.join('/');
+  box.files[0].ext.value = '.java';
+  box.files[0].extSelect.value = '.java';
+  box.files[0].ext.hidden = true;
+  box.refresh();
+  rememberFilled(box, box.files);
+}
+
+// For Find Endpoint: the empty Command box, from the Handler of the API Method in the Controller list, for the Controller
+// File in the APIController box. Returns a line of HTML, or ''.
+function fillCommand(names) {
+  const box = parts.find(p => p.key === 'command');
+  if (box.files[0].name.value.trim() || box.files[0].url.value.trim()) return '';
+  const controller = parts.find(p => p.key === 'apictl').fileUrls().find(c => c.key === 'controller');
+  if (!controller) return '';
+  let at;
+  try { at = Loc.resolveLocation(controller.url, controller.part.cfg(connection())); } catch { return ''; }
+  const rows = controllerRows(at).filter(r => names.includes(r.name));
+  if (!rows.length) return '';
+  const line = html => `<div class="find-route">Command: ${html}</div>`;
+  if (rows.every(r => r.handler === undefined)) return line('the saved Controller list has no handlers yet. Scan the repository in the <a href="#" data-tab="repo">Repository</a> tab once more to fill the Command box too.');
+  const row = rows.find(r => r.handler && (commandOf(r) || {}).at) || rows.find(r => r.handler);
+  if (!row) return line(`nothing filled in: <code>${esc(rows[0].name)}()</code> in <code>${esc(at.path.split('/').pop())}</code> has no @CommandHandler or @MultipartHandler.`);
+  const named = `@${row.handler.kind}Handler of ${esc(row.name)}() in <code>${esc(at.path.split('/').pop())}</code>`;
+  const cls = esc(Java.handlerClass(row.handler.handler));
+  const hit = commandOf(row);
+  const { code, rank } = commandRank(at.path);
+  if (!hit || !hit.at) {
+    return line(hit && hit.old ? `the saved Controller list does not say which <code>${cls}.java</code> files are for a country. Pull looks for it; or scan the repository in the <a href="#" data-tab="repo">Repository</a> tab once more.`
+      : hit ? `${hit.several.length} files are named <code>${cls}.java</code> (${named}), so none was chosen: ${hit.several.slice(0, 8).map(p => `<code>${esc(plainPath(p))}</code> ${folderTag(plainPath(p), code)}`.trim()).join(', ')}.`
+      : `<code>${cls}.java</code> (${named}) is not in the scanned repository.`);
+  }
+  fillCommandBox(hit.at);
+  const tag = folderTag(hit.at.path, code);
+  return line(`<code>${cls}.java</code>${tag ? ` ${tag}` : ''} filled in from the Controller list, by the ${named}${Family.sameRepo(hit.at, at) ? '' : `; in ${esc(hit.at.repo)}`}.` +
+    (rank(hit.at.path) === 2 ? ` It is for ${esc(Country.ofFolder(hit.at.path, countryCodes()).name)}; there is none ${code ? `for ${esc(countryCodes().get(code) || code)} or regional` : 'that is regional'}: check it.` : ''));
+}
+
+// For Find Endpoint: the lines about the API and Controller Files, and the Command. m: the Endpoint's row.
+function applyApiFiles(names, m) {
+  const api = applyApiLists(names, m);
+  return api + fillCommand(names);
+}
+function applyApiLists(names, m) {
+  const r = fillFromLists([...new Set(names)], m);
+  if (r.noList) return '<div class="find-route">APIController: no API File or Controller list yet. Scan the repository in the <a href="#" data-tab="repo">Repository</a> tab to fill the APIController box too.</div>';
+  return r.html ? `<div class="find-route">${r.html}</div>` : '';
+}
+
 // After the Endpoint and Route files are pulled: the empty API and Controller Files, found from the
 // Endpoint's code (Mappings.behindEndpoint), filled in and pulled into `results`. Returns a line of HTML, or ''.
 async function addApiController(results, apiPath, conn) {
   const endpoint = results.find(r => r.key === 'endpoint' && r.content != null && r.loc);
-  const empty = apictlRows().filter(f => !f.name.value.trim() && !f.url.value.trim());
-  if (!endpoint || !empty.length) return '';
+  if (!endpoint || !emptyApictl().length) return '';
   const names = [...new Set(Java.traceFlows({ endpoint: endpoint.content, endpointRows: endpointRowsOf(endpoint), apiPath }).rows.map(r => r.endpoint.name))];
   if (!names.length || !apiPath) return '';
+  // The API File and Controller lists first, then the Endpoint's code, then what fits in the lists by the method name only.
+  const apictl = parts.find(p => p.key === 'apictl');
+  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, endpoint.loc) ? endpoint.loc.ref : '' });
+  const { project, repo, path } = endpoint.loc;
+  const fromLists = async sureOnly => {
+    const list = fillFromLists(names, { project, repo, file: path, cls: path.split('/').pop().replace(/\.java$/i, '') }, sureOnly);
+    results.push(...await Promise.all(list.filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: apictl }, cfgOf(at), conn))));
+    return list.filled.length ? list.html : '';
+  };
+  const sure = await fromLists(true);
+  const before = emptyApictl().length;
+  const code = before ? await addFromCode(results, names, endpoint, cfgOf, conn) : '';
+  const codeFound = emptyApictl().length < before;
+  const unsure = await fromLists(false);
+  return [sure, codeFound || !(sure || unsure) ? code : '', unsure].filter(Boolean).join(' ');
+}
+
+// The API and Controller Files still empty, from the code: see Mappings.behindEndpoint.
+async function addFromCode(results, names, endpoint, cfgOf, conn) {
+  const empty = emptyApictl();
   // One box, one repository: a file typed in from another one stays alone.
   const box = parts.find(p => p.key === 'apictl');
   const family = familyFor(endpoint.loc);
@@ -2030,7 +3026,6 @@ async function addApiController(results, apiPath, conn) {
   for (const f of routes) for (const r of Camel.parseRoutes(f.content)) walk(r.steps);
 
   // Files named as in shared/family.js, seen from the repository being traced.
-  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, endpoint.loc) ? endpoint.loc.ref : '' });
   const start = Family.nameFrom(home, endpoint.loc, endpoint.loc.path);
   const { files, complete } = await familyFinder(family, conn, endpoint.loc);
   const mapper = Mappings.createMapper({
@@ -2041,7 +3036,7 @@ async function addApiController(results, apiPath, conn) {
       return (await fetchFile({ key: 'x', label: 'Java', url: w.path }, cfgOf(w), conn)).content ?? null;
     },
   });
-  const found = await mapper.behindEndpoint(start, names, beans.filter(b => b.name || b.cls));
+  const found = await mapper.behindEndpoint(start, names, beans.filter(b => b.name || b.cls), p => Country.folderRank(plainPath(p), apiCode($('api').value), countryCodes()));
   const HOW = { calls: 'from the Endpoint\'s calls', route: 'from the bean in its route', name: 'by name only: check it' };
   const filled = [];
   if (!partly && (found.api || found.controller)) {
@@ -2072,22 +3067,23 @@ const routeBoxEmpty = () => parts.find(p => p.key === 'route').files.filter(f =>
 function applyRoutes(methodNames, project, repo, replace = true) {
   if (!replace && !routeBoxEmpty()) return '';
   const r = routeFilesFor(methodNames, project, repo);
-  const names = [...new Set(methodNames)].map(n => `_${n}`).join(' or ');
+  const names = [...new Set(methodNames)].flatMap(n => [`_${n}`, `direct:${n}`]).join(' or ');
   if (r.none === 'index') return '<div class="find-route">Route: no Routes index yet. Scan the repository in the <a href="#" data-tab="repo">Repository</a> tab to fill the Route box too.</div>';
   if (r.none) return `<div class="find-route">Route: no route in the Routes index has a From URI with <code>${esc(names)}</code>; the Route box is unchanged.</div>`;
   // The route files the found routes call (direct:/seda:/vm:): the Reference Files.
   const refs = referenceFilesFor(r.routes, r.project, r.repo, r.files);
-  fillRouteBox(r.project, r.repo, r.files, refs.old ? null : refs.files);
+  fillRouteBox(r.project, r.repo, r.files, refs.old && !r.left.length ? null : withOthers(refs.files, r.left));
   const fileList = files => fileNames(files, r);
   const refLine = refs.old
     ? 'Reference: this Routes index was made before route calls and beans were recorded; click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again to fill the Reference Files too.'
     : refs.files.length
       ? `Reference: ${refs.files.length} Reference File${refs.files.length === 1 ? '' : 's'} filled in, the route files these routes call and the files defining the beans they use: ${fileList(refs.files)}.`
-      : 'Reference: these routes call no route, and use no bean, defined in another file; the Reference Files are cleared.';
-  const missing = refs.missing.length ? ` Not in the Routes index: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}.` : '';
+      : `Reference: these routes call no route, and use no bean, defined in another file${r.left.length ? '' : '; the Reference Files are cleared'}.`;
+  const leftLine = r.left.length ? ` For ${apiCode($('api').value) ? 'other countries' : 'a country'}, also as Reference File${r.left.length === 1 ? '' : 's'}: ${fileList(r.left)}.` : '';
+  const missing = refs.missing.length ? ` Not in the Routes index: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}.${refs.noValues ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again: this Routes index has no property values yet.' : ''}` : '';
   return `<div class="find-route">Route: ${r.files.length} Endpoint File${r.files.length === 1 ? '' : 's'} filled in the Route box (${esc(r.project)}/${esc(r.repo)}): ${fileList(r.files)}.` +
-    `${r.elsewhere ? ` ${r.elsewhere} more route${r.elsewhere === 1 ? ' is' : 's are'} in other repositories.` : ''}</div>` +
-    `<div class="find-route">${refLine}${missing}</div>`;
+    `${r.others ? ` <b>${esc(othersOnlyText(apiCode($('api').value)))}</b>` : ''}${r.elsewhere ? ` ${r.elsewhere} more route${r.elsewhere === 1 ? ' is' : 's are'} in other repositories.` : ''}</div>` +
+    `<div class="find-route">${refLine}${leftLine}${missing}</div>`;
 }
 
 // The message under API (Find Endpoint, and what Pull added): a heading line with the gist of each
@@ -2124,7 +3120,7 @@ function findEndpoint(auto = false) {
   if (!api) { show('Type the API first.', true); return false; }
   const indexes = epIndexes($('conn-url').value);
   if (!indexes.length) {
-    show('No Endpoint index yet for this Bitbucket URL. In the <a href="#" data-tab="repo">Repository</a> tab, scan the repository: its Endpoints list becomes the index.', true);
+    show('No Endpoint index yet for this Bitbucket URL. In the <a href="#" data-tab="repo">Repository</a> tab, scan the repository: its Endpoint File list becomes the index.', true);
     return false;
   }
   const where = indexes.map(ix => `${ix.project}/${ix.repo}${ix.scanned ? '/' + ix.scanned : ''} (${ago(ix.at)})`).join(', ');
@@ -2138,27 +3134,39 @@ function findEndpoint(auto = false) {
   const top = findMatches.filter(m => m.match === findMatches[0].match && Java.pathRank(m.path) === Java.pathRank(findMatches[0].path));
   // Several: those in an endpoint folder before the same path elsewhere (e.g. a controller).
   const inEndpoint = top.filter(m => filesUnder([m.file], 'endpoint, endpoints', '.java').length);
-  const best = inEndpoint.length ? inEndpoint : top;
-  const others = top.length - best.length;
+  const folder = inEndpoint.length ? inEndpoint : top;
+  const others = top.length - folder.length;
+  // Several: those for the country of the API (by the folder of the file, or a fixed country in the path), then the regional
+  // ones; a regional API: the regional ones first.
+  const codes = countryCodes();
+  const want = (Country.inApi(api, codes) || {}).code || '';
+  const rank = m => { const c = Country.ofEndpoint('', m.path, codes, [], m.file); return !c || !c.code ? (want ? 1 : 0) : c.code === want ? 0 : 2; };
+  const first = Math.min(...folder.map(rank));
+  const best = folder.filter(m => rank(m) === first);
+  const otherCountries = folder.filter(m => rank(m) === 2 && first < 2);
   const files = [...new Set(best.map(m => `${m.project}/${m.repo}/${m.file}`))];
   if (files.length === 1) {
     const m = best[0];
     fillEndpointBox(m.project, m.repo, m.file, m.top);
+    showIndexCountry(m);
     const verbs = [...new Set(best.map(x => x.methods).filter(Boolean))].join(', ');
     const methods = [...new Set(best.map(x => `${x.cls}.${x.method}()`))].map(esc).join(', ');
-    const routes = applyRoutes(best.map(x => x.method), m.project, m.repo, !auto);
+    const routes = applyRoutes(best.map(x => x.method), m.project, m.repo, !auto) + applyApiFiles(best.map(x => x.method), m);
     show(`Found <code>${esc(m.path)}</code>${verbs ? ` (${esc(verbs)})` : ''}: <b>${methods}</b> in <code>${esc(m.project)}/${esc(m.repo)}/${esc(m.file)}</code>` +
-      ` (${m.match === 'exact' ? 'exact match' : 'matches end of API'}). The Endpoint box is filled in${auto ? '' : '; Pull from Bitbucket when ready'}.${others ? ` ${others} more mapping${others === 1 ? '' : 's'} of this path outside an endpoint folder: ${esc([...new Set(top.filter(x => !best.includes(x)).map(x => `${x.cls}.${x.method}()`))].join(', '))}.` : ''}${routes}`);
+      ` (${m.match === 'exact' ? 'exact match' : 'matches end of API'}). The Endpoint box is filled in${auto ? '' : '; Pull from Bitbucket when ready'}.${others ? ` ${others} more mapping${others === 1 ? '' : 's'} of this path outside an endpoint folder: ${esc([...new Set(top.filter(x => !best.includes(x)).map(x => `${x.cls}.${x.method}()`))].join(', '))}.` : ''}${otherCountries.length ? ` For ${want ? 'other countries' : 'a country'}: ${otherCountries.map(x => `${esc(x.cls)}.${esc(x.method)}() ${findCountry(x)}`).join(', ')}.` : ''}${routes}`);
     return true;
   }
   show(`<div>${findMatches.length} mappings match <code>${esc(api)}</code> in ${files.length} files. Pick the Endpoint:</div>` +
-    `<div class="table-wrap"><table><thead><tr><th>Match</th><th>HTTP</th><th>Path</th><th>Endpoint</th><th>File</th><th></th></tr></thead><tbody>` +
+    `<div class="table-wrap"><table><thead><tr><th>Match</th><th>HTTP</th><th>Path</th><th>Country</th><th>Endpoint</th><th>File</th><th></th></tr></thead><tbody>` +
     findMatches.map((m, i) => `<tr><td><span class="pill ${m.match}">${m.match === 'exact' ? 'Exact' : 'End of API'}</span></td><td>${esc(m.methods) || '—'}</td>` +
-      `<td><code>${esc(m.path)}</code></td><td>${esc(m.cls)}.<b>${esc(m.method)}</b>()</td><td title="${esc(m.file)}">${esc(m.project)}/${esc(m.repo)} · ${esc(m.file.split('/').pop())}</td>` +
+      `<td><code>${esc(m.path)}</code></td><td>${findCountry(m) || regionalTag('No country in the API path or the file path')}</td><td>${esc(m.cls)}.<b>${esc(m.method)}</b>()</td><td title="${esc(m.file)}">${esc(m.project)}/${esc(m.repo)} · ${esc(m.file.split('/').pop())}</td>` +
       `<td><button type="button" class="find-use" data-i="${i}">Use</button></td></tr>`).join('') +
     '</tbody></table></div>');
   return false;
 }
+
+// The country of a mapping found, as in the Endpoint File list.
+const findCountry = m => countryTag(Country.ofEndpoint('', m.path, countryCodes(), [], m.file), epCountry(m));
 
 $('find-ep').addEventListener('click', () => findEndpoint());
 $('find-ep-result').addEventListener('click', e => {
@@ -2166,7 +3174,8 @@ $('find-ep-result').addEventListener('click', e => {
   if (!b) return;
   const m = findMatches[Number(b.dataset.i)];
   fillEndpointBox(m.project, m.repo, m.file, m.top);
-  const routes = applyRoutes([m.method], m.project, m.repo);
+  showIndexCountry(m);
+  const routes = applyRoutes([m.method], m.project, m.repo) + applyApiFiles([m.method], m);
   showFindResult(`Using <b>${esc(m.cls)}.${esc(m.method)}()</b> in <code>${esc(m.project)}/${esc(m.repo)}/${esc(m.file)}</code>. The Endpoint box is filled in; Pull from Bitbucket when ready.${routes}`);
   $('files-section').open = true;
 });
@@ -2183,7 +3192,16 @@ async function fetchFile(c, cfg, conn) {
   let loc;
   try {
     loc = Loc.resolveLocation(c.url, cfg);
-    const reply = await getFromBitbucket(loc.rawUrl, conn);
+    const off = copyOf(loc);
+    if (off && offlineFirst(conn)) return fromCopy(c, loc, off);
+    if (offlineFirst(conn)) return { ...c, loc, error: notInCopy(loc, conn), status: 404 };
+    let reply;
+    try {
+      reply = await getFromBitbucket(loc.rawUrl, conn);
+    } catch (err) {
+      if (off) return fromCopy(c, loc, off, err.message);  // Bitbucket can't be reached
+      throw err;
+    }
     const problem = Loc.responseProblem(reply,
       `File not found: ${loc.project}/${loc.repo}/${loc.path}${loc.ref ? ` at ${loc.ref}` : ''}.`);
     if (problem) return { ...c, loc, error: problem, status: reply.status };
@@ -2196,7 +3214,7 @@ async function fetchFile(c, cfg, conn) {
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   const conn = connection();
-  if (!conn.baseUrl || !conn.user || !conn.password) {
+  if (!conn.baseUrl || (!offline.repos.size && (!conn.user || !conn.password))) {
     setStatus('');
     showTab('settings');
     setConnStatus(`Fill in the ${!conn.baseUrl ? 'Bitbucket URL' : !conn.user ? 'user ID' : 'password'} to pull files.`, true);
@@ -2216,7 +3234,10 @@ $('form').addEventListener('submit', async e => {
   } else if ($('api').value.trim() && routeBoxEmpty()) {
     // An Endpoint File but no Route Endpoint File: the API's Endpoint method(s) from the index, then their routes.
     const hits = endpointHits($('api').value);
-    const best = hits.filter(m => m.match === (hits.find(h => h.match === 'exact') ? 'exact' : 'suffix'));
+    const fits = hits.filter(m => m.match === (hits.find(h => h.match === 'exact') ? 'exact' : 'suffix'));
+    // Those of the file in the Endpoint box, when it is in the index: another country's Endpoint can have the same path.
+    const here = fits.filter(m => m.file === endpointPath());
+    const best = here.length ? here : fits;
     if (best.length) {
       const routes = applyRoutes(best.map(m => m.method), best[0].project, best[0].repo);
       if (routes) { showFindResult(routes); said = true; }
@@ -2246,7 +3267,10 @@ $('form').addEventListener('submit', async e => {
     const folder = loc.path.split('/').slice(0, -1).join('/');
     const where = `${loc.project}/${loc.repo}/${folder}`;
     const names = [];
-    try {
+    const off = copyOf(loc);
+    if (off && offlineFirst(conn)) names.push(...Off.namesInFolder(off.files, folder));
+    else if (offlineFirst(conn)) return [{ ...c, loc, error: notInCopy(loc, conn), status: 404 }];
+    else try {
       let url = Loc.folderListUrl({ ...loc, folder }, cfg);
       for (let page = 0; url && page < 50; page++) {
         const reply = await post('/api/get', { url, connection: conn });
@@ -2257,7 +3281,8 @@ $('form').addEventListener('submit', async e => {
         url = list.next;
       }
     } catch (err) {
-      return [{ ...c, loc, error: err.message }];
+      if (!off) return [{ ...c, loc, error: err.message }];
+      names.push(...Off.namesInFolder(off.files, folder));  // Bitbucket can't be reached
     }
     const rx = Loc.globToRegExp(pattern);
     const hits = names.filter(n => rx.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -2271,7 +3296,7 @@ $('form').addEventListener('submit', async e => {
     const apiPath = $('api').value.trim();
 
     // Reference Files from the pulled Endpoint Files: the routes of the API's Endpoint method(s)
-    // (from "…_method"), their direct:/seda:/vm: calls followed through the pulled files and the
+    // (from "…_method" or "direct:method"), their direct:/seda:/vm: calls followed through the pulled files and the
     // Routes index; each route file reached that is not pulled yet is added as a Reference File and pulled.
     const refNote = await addCalledRouteFiles(results, apiPath, conn);
     setStatus('Looking for the API and Controller files…');
@@ -2279,59 +3304,68 @@ $('form').addEventListener('submit', async e => {
     const notes = [refNote && refNote.html, ctlNote].filter(Boolean).map(h => `<div class="find-route">${h}</div>`).join('');
     if (notes) showFindResult((said ? $('find-ep-result').querySelector('.find-body').innerHTML : '') + notes, !!(refNote && refNote.bad));
 
-    // Second round: the Command classes named by the Controller methods' @CommandHandler, in the
-    // Controller's project and repository, folder = Controller folder - last "api" + processing/impl.
+    // Second round: the Command classes named by the Controller methods' @CommandHandler or @MultipartHandler. Each is
+    // looked for as the file in the Command box, the file in the Controller list, in the Controller's project and
+    // repository in the folder = Controller folder - last "api" + processing/impl, and then by its name in the repository and its bases.
+    // Those in a folder of the country traced come first, then the regional ones.
     const handlers = {};
     const byKey = Object.fromEntries(results.map(r => [r.key, r]));
     const content = k => (byKey[k] && byKey[k].content != null ? byKey[k].content : null);
     const controller = byKey.controller;
     if (content('endpoint') != null && content('controller') != null && controller.loc) {
-      const first = Java.traceFlows({ endpoint: content('endpoint'), endpointRows: endpointRowsOf(byKey.endpoint), api: content('api'), controller: content('controller'), apiPath });
+      const first = Java.traceFlows({ endpoint: content('endpoint'), endpointRows: endpointRowsOf(byKey.endpoint), api: content('api'), controller: content('controller'), apiPath, handlerOf: listedHandlers(controller.loc) });
       const names = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.command).filter(Boolean))];
-      if (names.length) setStatus(`Pulling ${names.join(', ')} named by @CommandHandler…`);
-      const usual = { project: controller.loc.project, repo: controller.loc.repo, path: Loc.commandPathFrom(controller.loc.path) };
-      // With a base: not there, then the only class of that name in the family.
-      const family = familyFor(controller.loc);
-      const files = family.length > 1 && names.length ? (await familyFinder(family, conn, controller.loc)).files.filter(p => !Loc.isTestFile(p)) : [];
-      const folderOf = name => {
-        if (!files.length || files.includes(Family.nameFrom(family[0], usual, `${usual.path}/${name}.java`))) return usual;
-        const hits = files.filter(p => p.endsWith(`/${name}.java`));
-        if (hits.length !== 1) return usual;
-        const w = Family.locate(hits[0], family[0]);
-        return { ...w, path: w.path.split('/').slice(0, -1).join('/') };
+      if (names.length) setStatus(`Pulling ${names.join(', ')} named by the Controller's handler…`);
+      const at = controller.loc;
+      const listed = controllerRows(at);
+      const pullAt = w => pull({ key: 'command', label: 'Command', url: w.path, part: parts.find(p => p.key === 'command') },
+        { ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, at) ? at.ref : '' });
+      const find = async name => {
+        const inBox = results.find(r => r.key === 'command' && r.content != null && r.loc && r.loc.path.split('/').pop() === `${name}.java`);
+        if (inBox) return inBox;
+        const row = listed.find(r => r.handler && Java.handlerClass(r.handler.handler) === name && commandOf(r));
+        const known = row ? commandOf(row) : null;
+        const { code, rank } = commandRank(at.path);
+        const none = several => ({ key: 'command', label: 'Command', url: `${name}.java`, several: true, error: `${several.length} files are named ${name}.java, so none was chosen: ${several.slice(0, 8).map(plainPath).join(', ')}.` });
+        const search = async () => {
+          const family = familyFor(at);
+          const { files } = await familyFinder(family, conn, at);
+          const hit = Loc.handlerFile(files, Family.nameFrom(family[0], at, at.path), name, rank);
+          return hit && hit.file ? { at: Family.locate(hit.file, family[0]) } : hit;
+        };
+        if (known && known.several) return none(known.several);
+        // For a country, without a list that tells: look at all files of that name before the usual folder.
+        const early = code && !(known && known.at) ? await search() : null;
+        if (early && early.several) return none(early.several);
+        const usual = { project: at.project, repo: at.repo, path: `${Loc.commandPathFrom(at.path)}/${name}.java` };
+        const first = await pullAt((known && known.at) || (early && early.at) || usual);
+        if (first.status !== 404 || early) return first;
+        const hit = await search();
+        if (hit && hit.several) return none(hit.several);
+        const w = hit && hit.at;
+        return w && !(Family.sameRepo(w, first.loc) && w.path === first.loc.path) ? pullAt(w) : first;
       };
-      await Promise.all(names.map(async name => {
-        const where = { baseUrl: conn.baseUrl, ...folderOf(name), fileName: name, extension: '.java' };
-        const url = Loc.buildFileUrl(where);
-        const same = results.find(r => r.key === 'command' && r.loc && r.loc.path === `${where.path}/${name}.java` && r.loc.repo === where.repo);
-        handlers[name] = same || await pull({ key: 'command', label: 'Command', url }, { ...conn, project: where.project, repo: where.repo });
-      }));
-      // Show where the (first) Command came from in the Command box.
-      if (names.length) {
-        const box = parts.find(p => p.key === 'command');
-        const at = folderOf(names[0]);
-        box.$('project').value = at.project;
-        box.$('repo').value = at.repo;
-        box.$('path').value = at.path;
-        box.files[0].name.value = names[0];
-        box.files[0].ext.value = '.java';
-        box.files[0].extSelect.value = '.java';
-        box.files[0].ext.hidden = true;
-        box.refresh();
-        rememberFilled(box, box.files);
+      await Promise.all(names.map(async name => { handlers[name] = await find(name); }));
+      // A Command box file that was not there (an old list): replaced by the one found, or by its message.
+      for (let i = results.length - 1; i >= 0; i--) {
+        const r = results[i];
+        if (r.key === 'command' && r.status === 404 && r.loc && names.some(n => handlers[n] !== r && r.loc.path.endsWith(`/${n}.java`))) results.splice(i, 1);
       }
+      // Show where the (first) Command came from in the Command box.
+      const shown = names.length && handlers[names[0]];
+      if (shown && shown.loc && !results.includes(shown)) fillCommandBox(shown.loc);
     }
 
     const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h))];
     const ok = all.filter(r => r.content != null);
-    if (ok.length) loggedIn = true;
+    if (ok.some(r => !r.offline)) loggedIn = true;
     if (all.some(r => r.status === 401)) loggedIn = false;
     updateState();
     render(results, apiPath, handlers);
     const failed = all.filter(r => r.error);
-    setStatus(failed.length
+    setStatus(copyNote(all) + (failed.length
       ? `Pulled ${ok.length} of ${all.length} files. ${failed.map(r => `${r.label}: ${r.error}`).join(' ')}`
-      : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`, failed.length > 0);
+      : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`), failed.length > 0);
   } finally {
     $('go').disabled = false;
   }
@@ -2349,8 +3383,9 @@ function render(results, apiPath, handlers = {}) {
   const src = k => (files[k] && files[k].content != null ? files[k].content : null);
   const flows = Java.traceFlows({
     endpoint: src('endpoint'), endpointRows: endpointRowsOf(files.endpoint), api: src('api'), controller: src('controller'), command: src('command'), apiPath,
+    handlerOf: listedHandlers(files.controller && files.controller.loc),
   });
-  // A Controller method's @CommandHandler(command = "X") names the row's Command class, pulled as
+  // A Controller method's @CommandHandler(command = "X") (or @MultipartHandler) names the row's Command class, pulled as
   // X.java: it replaces the calls found into the Command box's file.
   for (const r of flows.rows) {
     const h = r.commandHandler;
@@ -2366,10 +3401,10 @@ function render(results, apiPath, handlers = {}) {
       from: { layer: 'controller', name: h.method, declLine: h.declLine },
       to: { layer: 'command', name: h.command, declLine: `class-${h.command}`, label: h.command, refLine: classLine },
       kind: 'call',
-      call: `@CommandHandler(command = "${h.command}"${h.validator ? `, validator = "${h.validator}"` : ''})`,
+      call: `@${h.kind}Handler(${h.kind === 'Command' ? 'command' : 'handler'} = "${h.name}"${h.validator ? `, validator = "${h.validator}"` : ''})`,
     });
   }
-  // Each row's route: the <route> whose <from uri="…_name"/> names its Endpoint method.
+  // Each row's route: the <route> whose <from uri="…_name"/> or "direct:name" names its Endpoint method.
   // In every Route file; each route found remembers its file (its index in routeFiles).
   const multi = routeFiles.length > 1;
   const allOk = routeFiles.map((f, i) => ({ f, i })).filter(x => x.f.content != null);
@@ -2383,7 +3418,20 @@ function render(results, apiPath, handlers = {}) {
     }
     // The same route in several releases (R1.1_submit…, R1.2_submit…): newest first, the latest marked.
     const pathOf = x => { const f = routeFiles[x.file != null ? x.file : routeOk[0].i]; return f.loc ? f.loc.path : ''; };
-    for (const r of flows.rows) r.routes = Camel.sortByRelease(r.routes.map(x => ({ ...x, path: pathOf(x) })));
+    // Files for a country (payment-id.xml): those for other countries than the API's are only for reference. The routes of each
+    // country's files are sorted on their own, so each has its latest: the API's country, then the regional files.
+    for (const r of flows.rows) {
+      const { use, left, others } = Country.pickFiles(r.routes.map(x => ({ ...x, path: pathOf(x) })), x => x.path, apiCode(apiPath), countryCodes());
+      const groups = new Map();
+      for (const x of use) { const k = fileCountries(x.path).join(', '); groups.set(k, [...(groups.get(k) || []), x]); }
+      r.routes = [...groups].flatMap(([country, list]) => Camel.sortByRelease(list).map(x => ({ ...x, country })));
+      r.otherRoutes = left.map(x => x.path);
+      r.othersOnly = others;
+    }
+    // An Endpoint File with routes for other countries only becomes a Reference File.
+    const used = new Set(flows.rows.flatMap(r => r.routes.map(x => x.path)));
+    const others = new Set(flows.rows.flatMap(r => r.otherRoutes));
+    for (const { f } of routeOk) if (f.loc && others.has(f.loc.path) && !used.has(f.loc.path)) f.key = 'routeRef';
     byName = flows.rows.some(r => r.routes.length);
   }
   // Without any such route: the lines with a path matching the API (the same for every row), per file.
@@ -2400,20 +3448,30 @@ function render(results, apiPath, handlers = {}) {
     routeLines.push(...hit.map((n, k) => ({ n, file: multi ? i : undefined, text: lines.slice(n - 1, Math.min(n + 3, hit[k + 1] ? hit[k + 1] - 1 : n + 3)).join('\n') })));
   }
   const route = routeOk.length && !byName ? routeHits[routeOk[0].i] : null;  // for the notes
-  const graph = Diagram.flowGraph({ rows: flows.rows, apiPath, routeLines });
-  view = { files, routeFiles, routeHits, routeTab: 0, flows, byName, graph, apiPath, selected: 0, panes: {}, whole: {} };
+  // The country of each path, also looking at the other paths of the same Endpoint method.
+  const codes = countryCodes();
+  const everyPath = src('endpoint') != null ? Java.traceFlows({ endpoint: src('endpoint'), endpointRows: endpointRowsOf(files.endpoint) }).rows : [];
+  const endpointAt = files.endpoint && files.endpoint.loc ? files.endpoint.loc.path : '';
+  const countryOf = (r, path) => Country.ofEndpoint(apiPath, path, codes, everyPath.filter(x => r.endpoint && x.endpoint.declLine === r.endpoint.declLine).flatMap(x => x.paths), endpointAt);
+  const apiCountry = flows.rows.length && apiPath ? countryOf(flows.rows[0], flows.rows[0].paths[0]) : undefined;
+  showApiCountry(apiCountry);
+  const graph = Diagram.flowGraph({ rows: flows.rows, apiPath, routeLines, country: apiCountry ? Country.label(apiCountry) : '' });
+  view = { files, routeFiles, routeHits, routeTab: 0, flows, byName, graph, apiPath, code: apiCode(apiPath), selected: 0, panes: {}, whole: {} };
   // The repository traced and its bases. What the first defines comes first, so it is found before a base's.
   const traced = [files.endpoint, ...routeFiles].find(f => f && f.loc);
   view.family = traced ? familyFor(traced.loc) : [];
-  const inOrder = [...allOk].sort((a, b) => levelIn(view.family, a.f.loc) - levelIn(view.family, b.f.loc));
+  // With an API for a country, its files before those for every country, and those for others last.
+  const inCountry = f => Country.fileRank(f.loc ? f.loc.path : '', apiCode(apiPath), countryCodes());
+  const inOrder = [...allOk].sort((a, b) => inCountry(a.f) - inCountry(b.f) || levelIn(view.family, a.f.loc) - levelIn(view.family, b.f.loc));
   view.baseRoutes = new Map();  // what the bases' routes define -> the base
   for (const b of view.family.slice(1).reverse()) {
-    for (const ix of rmIndexes($('conn-url').value).filter(x => Family.sameRepo(x, b))) for (const r of ix.rows) for (const k of Family.routeKeys(r)) view.baseRoutes.set(k, b.repo);
+    for (const ix of rmIndexes($('conn-url').value).filter(x => Family.sameRepo(x, b))) for (const r of ix.rows) for (const k of routeKeysOf(r, r.file)) view.baseRoutes.set(k, b.repo);
   }
   // For the Route flow: every <route> of every Route file, and the methods a bean step can lead to.
   view.camel = inOrder.flatMap(({ f, i }) => Camel.parseRoutes(f.content).map(route => ({ route, file: i, ref: f.key === 'routeRef' })));
   // Spring <bean id class> definitions in any Route or Reference File: bean names -> classes, whose
   // Java files (Processors) are pulled when the selected row's Route flow uses them.
+  view.values = pulledValuesOf(allOk.map(x => x.f));
   view.beans = new Map();
   // Definitions of other profiles with another class are kept as alts.
   for (const b of Camel.resolveBeans(inOrder.flatMap(({ f, i }) => Camel.beanDefs(f.content).map(d => ({ ...d, file: i }))))) {
@@ -2438,28 +3496,29 @@ function render(results, apiPath, handlers = {}) {
   const names = list => list.map(m => `${esc(m.name)}()`).join(', ') || none;
   // How an API/Controller method was found: by the Endpoint method's name, or by following its calls.
   const by = (r, k) => (r.linkedBy && r.linkedBy[k] === 'name' ? ' <small>(same name)</small>' : '');
+  const ofCountry = k => (files[k].loc && Country.ofFolder(files[k].loc.path, codes) ? ` ${folderTag(files[k].loc.path, apiCode(apiPath))}` : '');
   const match = r => (r.match ? `<span class="pill ${r.match}">${r.match === 'exact' ? 'Exact match' : 'Matches end of API'}</span>` : none);
-  // The Command: the class named by @CommandHandler (with its validator), else the calls found.
+  // The Command: the class named by the Controller's handler (with its validator), else the calls found.
   const commandCell = r => {
     if (r.commandAuto) {
       const h = r.commandAuto.handler;
       const v = h.validator ? `; validator <code>${esc(h.validator)}</code>` : '';
-      return `<code>${esc(h.command)}</code>${r.commandAuto.error ? ' <span class="none">(not found)</span>' : ''} <small>(@CommandHandler${v})</small>`;
+      return `<code>${esc(h.command)}</code>${r.commandAuto.error ? ` <span class="none">(${r.commandAuto.several ? 'several files' : 'not found'})</span>` : ''}${r.commandAuto.loc ? ` ${folderTag(r.commandAuto.loc.path, apiCode(apiPath))}`.trimEnd() : ''} <small>(@${h.kind}Handler${h.name === h.command ? '' : ` <code>${esc(h.name)}</code>`}${v})</small>`;
     }
     return src('command') != null ? names(r.command) : notPulled;
   };
   // A route id, with its file when there are several Route files.
   const fileName = f => (f.loc ? f.loc.path.split('/').pop() : f.url);
-  const routeCell = x => `<code>${esc(x.id || `line ${x.start}`)}</code>${x.latest ? ` ${releaseTag(x)}` : ''}${x.file != null ? `<br><small>${esc(fileName(routeFiles[x.file]))}</small>` : ''}`;
+  const routeCell = x => `<code>${esc(x.id || `line ${x.start}`)}</code>${x.country ? ` ${fileCountryTag(x.path, apiCode(apiPath))}` : ''}${x.latest ? ` ${releaseTag(x)}` : ''}${x.file != null ? `<br><small>${esc(fileName(routeFiles[x.file]))}</small>` : ''}`;
   $('flow').querySelector('tbody').innerHTML = flows.rows.map((r, i) => `
     <tr data-row="${i}" tabindex="0">
       <td>${esc(r.methods.join(', ')) || none}</td>
-      <td>${r.paths.map(p => `<code>${esc(p)}</code>`).join('<br>') || none}</td>
+      <td>${r.paths.map(p => `<code>${esc(p)}</code> ${countryTag(countryOf(r, p))}`).join('<br>') || none}</td>
       <td>${match(r)}</td>
       <td>${r.endpoint ? `${esc(r.endpoint.name)}()` : none}</td>
       <td>${src('route') != null ? (r.routes && r.routes.length ? r.routes.map(routeCell).join('<br>') : none) : notPulled}</td>
-      <td>${src('api') != null ? names(r.api) + by(r, 'api') : notPulled}</td>
-      <td>${src('controller') != null ? names(r.controller) + by(r, 'controller') : notPulled}</td>
+      <td>${src('api') != null ? names(r.api) + by(r, 'api') + ofCountry('api') : notPulled}</td>
+      <td>${src('controller') != null ? names(r.controller) + by(r, 'controller') + ofCountry('controller') : notPulled}</td>
       <td>${commandCell(r)}</td>
     </tr>`).join('') ||
     `<tr><td colspan="8" class="none">${src('endpoint') == null ? 'The Endpoint file was not pulled.' : apiPath ? 'No Endpoint mapping matches this API.' : 'No mappings found in the Endpoint.'}</td></tr>`;
@@ -2477,13 +3536,16 @@ function render(results, apiPath, handlers = {}) {
   if (flows.classes.command && flows.rows.length && !flows.rows.some(r => r.command.length || r.commandAuto)) {
     notes.push(`No calls to ${flows.classes.command} were found in the ${src('controller') != null ? 'Controller' : 'Endpoint'} methods.`);
   }
-  const inFiles = mainFiles.length > 1 ? ` in ${routeOk.length} Route files matching ${mainFiles[0].pattern}` : '';
+  const inFiles = mainFiles.length > 1 ? ` in ${routeOk.length} Route files${mainFiles[0].pattern ? ` matching ${mainFiles[0].pattern}` : ''}` : '';
   if (byName) {
-    const missing = flows.rows.filter(r => !r.routes.length).map(r => `_${r.endpoint.name}`);
-    notes.push(`Route: found by the Endpoint method name in <from uri="…_name"/>${inFiles}.${missing.length ? ` No route for ${missing.join(', ')}.` : ''}`);
+    const left = flows.rows.flatMap(r => r.otherRoutes || []);
+    const leftText = left.length ? ` As reference, for ${apiCode(apiPath) ? 'other countries' : 'a country'}: ${[...new Set(left)].map(p => `${p.split('/').pop()} (${fileCountries(p).join(', ')})`).join(', ')}.` : '';
+    const othersText = flows.rows.some(r => r.othersOnly) ? ` ${othersOnlyText(apiCode(apiPath))}` : '';
+    const missing = flows.rows.filter(r => !r.routes.length).map(r => `${r.endpoint.name}()`);
+    notes.push(`Route: found by the Endpoint method name in <from uri="…_name"/> or "direct:name"${inFiles}.${missing.length ? ` No route for ${missing.join(', ')}.` : ''}${leftText}${othersText}`);
   } else if (route) {
     const n = Object.values(routeHits).reduce((sum, h) => sum + h.lines.length, 0);
-    notes.push(!n ? `Route: no <from uri> ends in ${flows.rows.map(r => `_${r.endpoint.name}`).join(' or ') || 'an Endpoint method name'}, and no line matches this API.`
+    notes.push(!n ? `Route: no <from uri> is for ${flows.rows.map(r => `_${r.endpoint.name} or direct:${r.endpoint.name}`).join(' or ') || 'an Endpoint method name'}, and no line matches this API.`
       : `Route: ${n} line${n === 1 ? '' : 's'} ${route.how === 'path' ? 'with a path matching the API' : route.how === 'text' ? 'mentioning the API path' : `mentioning ${flows.classes.endpoint}`}${inFiles}.`);
   }
   $('flow-note').textContent = notes.join(' ');
@@ -2501,7 +3563,7 @@ function render(results, apiPath, handlers = {}) {
   select(0);
 }
 
-// ---- Enterprise results in sub-tabs: Process (Diagram, Flow), Route (Flow, File, Processor, Template),
+// ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), Route (Flow, File, Processor, Template),
 // Endpoint, APIController (API, Controller, Command). The choices are remembered in this browser. ----
 
 const EC_SUBS = { process: ['diagram', 'flow'], route: ['routeflow', 'routefile', 'processor', 'template'], endpoint: ['endpoint'], apictl: ['api', 'controller', 'command'] };
@@ -2714,7 +3776,7 @@ function procClassLine(p) {
 function releaseTag(x) {
   if (!x.release) return '';
   return x.latest
-    ? `<span class="release latest" title="The highest release number of this row's routes">★ Latest ${esc(x.release)}</span>`
+    ? `<span class="release latest" title="The highest release number of this row's routes, among the files for the same country">★ Latest ${esc(x.release)}</span>`
     : `<span class="release" title="Release number, from the route id, From URI, file or folder name">${esc(x.release)}</span>`;
 }
 
@@ -2726,7 +3788,7 @@ function repoTag(loc) {
 function routeRepoTag(r) {
   const loc = view.routeFiles[r.file].loc;
   if (!loc || !Family.sameRepo(loc, view.family[0])) return repoTag(loc);
-  const base = Family.routeKeys(r).map(k => view.baseRoutes.get(k)).find(Boolean);
+  const base = routeKeysOf(r, loc.path).map(k => view.baseRoutes.get(k)).find(Boolean);
   return base ? ` <span class="rf-tag" title="${esc(base)} has this route too: this one is used instead">overrides ${esc(base)}</span>` : '';
 }
 
@@ -2737,7 +3799,7 @@ function drawRouteFlow() {
   const starts = view.byName && row ? row.routes : [];
   const found = starts.map(x => {
     const c = view.camel.find(y => y.file === (x.file != null ? x.file : 0) && y.route.line === x.start);
-    return c && { ...c, release: x.release, latest: x.latest };
+    return c && { ...c, release: x.release, latest: x.latest, path: x.path };
   }).filter(Boolean);
   view.rowProcs = [];
   view.rowTemplates = [];
@@ -2791,7 +3853,7 @@ function drawRouteFlow() {
     const state = p.state === 'loading' ? ' <span class="rf-note">pulling…</span>'
       : p.state === 'error' ? ` <span class="rf-note bad">${esc(p.file.error)}</span>`
       : p.state === 'nopath' ? ' <span class="rf-note bad">can\'t tell where its Java file is</span>' : '';
-    return `${methodLink} <a href="#" class="rf-proc" data-proc="${esc(p.key)}" title="${esc(p.cls)}">→ class ${esc(p.simple)}</a>${repoTag(p.file && p.file.loc)}${def.byName || p.via === 'name' ? ' <span class="rf-tag" title="Matched by class name only: check it is the right class">by name</span>' : ''}${profile(def)}${state}${others}`;
+    return `${methodLink} <a href="#" class="rf-proc" data-proc="${esc(p.key)}" title="${esc(p.cls)}">→ class ${esc(p.simple)}</a>${repoTag(p.file && p.file.loc)}${p.path && Country.ofFolder(plainPath(p.path), countryCodes()) ? ` ${folderTag(plainPath(p.path), view.flowCountry)}` : ''}${def.byName || p.via === 'name' ? ' <span class="rf-tag" title="Matched by class name only: check it is the right class">by name</span>' : ''}${profile(def)}${state}${others}${logicHtml(p, r.method || 'process')}`;
   };
   // A velocity: or freemarker: step: a link to its template (the Template pane).
   const templateHtml = s => {
@@ -2809,38 +3871,77 @@ function drawRouteFlow() {
     steps++;
     let html = `<li><span class="rf-kind">${esc(s.kind)}</span>${s.target ? ` <code>${esc(s.target)}</code>` : ''}` +
       `${s.detail ? ` <span class="rf-detail">${esc(s.detail)}</span>` : ''} ${at(s.file, s.line)}${beanHtml(s)}${templateHtml(s)}`;
-    if (s.missing) {
-      missing++;
-      check(s, null);
-      html += ` <span class="rf-note bad">not found in the Route or Reference Route files</span>`;
-    }
-    if (s.loop) { check(s, s.loop); html += ` <span class="rf-note">back to route ${esc(s.loop.id)}, shown above</span>`; }
-    if (s.deep) html += ' <span class="rf-note">not followed further</span>';
+    if (s.property) html += propertyHtml(s);
+    const { note, sub } = callHtml(s);
+    html += note;
     if (s.children.length) html += `<ol>${s.children.map(stepHtml).join('')}</ol>`;
+    return html + sub + '</li>';
+  };
+  // Where a call leads: note, next to it, and sub, the route it starts.
+  const callHtml = s => {
+    let note = '', sub = '';
+    const unset = s.property && !s.property.calls.length;  // propertyHtml tells why
+    if (s.missing) {
+      missing += unset ? 0 : 1;
+      check(s, null);
+      if (!unset) note += ` <span class="rf-note bad">not found in the Route or Reference Route files</span>`;
+    }
+    if (s.loop) { check(s, s.loop); note += ` <span class="rf-note">back to route ${esc(s.loop.id)}, shown above</span>`; }
+    if (s.again) { check(s, s.again); note += ` <span class="rf-note">route ${esc(s.again.id)}: see the same call above</span>`; }
+    if (s.deep) note += ' <span class="rf-note">not followed further</span>';
     if (s.follow) {
       followed++;
       check(s, s.follow);
       const tag = how(s.follow);
       // Collapsible: Hide / Expand (remembered per route, by its file and line).
       const key = routeKey(s.follow);
-      html += `<details class="rf-sub${s.follow.ref ? ' rf-ref' : ''}" data-key="${esc(key)}"${shownRoutes.has(key) ? ' open' : ''}>` +
+      sub += `<details class="rf-sub${s.follow.ref ? ' rf-ref' : ''}" data-key="${esc(key)}"${shownRoutes.has(key) ? ' open' : ''}>` +
         `<summary class="rf-head">↳ route <code>${esc(s.follow.id || s.follow.from)}</code> ${at(s.follow.file, s.follow.line)}` +
-        `${tag ? ` <span class="rf-tag">${esc(tag)}</span>` : ''}${routeRepoTag(s.follow)} <span class="rf-toggle" aria-hidden="true"></span>` +
+        `${tag ? ` <span class="rf-tag">${esc(tag)}</span>` : ''}${routeRepoTag(s.follow)} ${view.routeFiles[s.follow.file].loc ? fileCountryTag(view.routeFiles[s.follow.file].loc.path, view.code) : ''} <span class="rf-toggle" aria-hidden="true"></span>` +
         ` <span class="rf-count">${s.follow.steps.length} step${s.follow.steps.length === 1 ? '' : 's'}</span></summary>` +
         `<ol>${s.follow.steps.map(stepHtml).join('')}</ol></details>`;
     }
-    return html + '</li>';
+    return { note, sub };
   };
+  // <toD uri="direct:${exchangeProperty[X]}"/>: each value the file gives the property, with the route it leads to.
+  const propertyHtml = s => {
+    const p = s.property;
+    const name = `<code>${esc(p.name)}</code>`;
+    const other = p.others.length ? ` <span class="rf-note">${p.calls.length ? 'also ' : ''}set when the application runs: ${p.others.map(o => `${esc(o.text) || '(empty)'} ${at(s.file, o.line)}`).join(', ')}</span>` : '';
+    if (!p.calls.length) {
+      const hint = p.noIndex ? '; scan the repository in the Repository tab (Routes) to search its other files' : p.noValues ? '; click Map routes in the Repository tab again to search its other files' : ', nor in those of the Routes list';
+      return ` <span class="rf-note bad">no &lt;setProperty name="${esc(p.name)}"&gt; with a fixed value in this file${hint}</span>${other}`;
+    }
+    // From other files: a link to the pulled one, else to Bitbucket.
+    const wide = p.wide ? ` <span class="rf-note">not given a fixed value in this file; ${p.calls.length === 1 ? 'this value is' : `these ${p.calls.length} values are`} from other route files of the repository${p.foreign ? ', all for other countries' : ''}${p.left ? ` (${p.left} more for other countries only)` : ''}</span>` : '';
+    const placeHtml = x => {
+      const k = view.routeFiles.findIndex(f => f.loc && f.loc.path === x.file && Family.sameRepo(f.loc, x));
+      if (k >= 0) return x.lines.map(l => at(k, l)).join(', ');
+      const conn = connection();
+      let url = '';
+      try { url = Loc.resolveLocation(x.file, { ...conn, project: x.project, repo: x.repo }).browseUrl; } catch { /* no link */ }
+      return x.lines.map(l => `<a href="${esc(url)}${Loc.isCloud(conn) ? '#lines-' : '#'}${l}" target="_blank" rel="noopener" title="${esc(x.file)} (in Bitbucket)">${esc(x.file.split('/').pop())}:${l}</a>`).join(', ') + ` ${fileCountryTag(x.file, view.code)}`;
+    };
+    return `${other}${wide}<ul class="rf-values">${p.calls.map(c => {
+      const { note, sub } = callHtml({ ...c, file: s.file, line: s.line });
+      return `<li>${name} = <code>${esc(c.value)}</code> <span class="rf-note">set at</span> ${c.places ? c.places.map(placeHtml).join(', ') : c.lines.map(l => at(s.file, l)).join(', ')}${note}${sub}</li>`;
+    }).join('')}</ul>`;
+  };
+  const code = view.code;
   // Several routes for the row: a tab each (route id and file), one shown at a time.
   if (!(view.rfTab >= 0 && view.rfTab < found.length)) view.rfTab = 0;
   const tabs = found.length > 1
-    ? `<div class="subtabs subsubtabs rf-tabs" role="tablist" aria-label="Routes of this row">${found.map(({ route, file, release, latest }, i) =>
+    ? `<div class="subtabs subsubtabs rf-tabs" role="tablist" aria-label="Routes of this row">${found.map(({ route, file, release, latest, path }, i) =>
       `<button type="button" class="subtab subsubtab rf-tab${latest ? ' latest' : ''}" role="tab" data-rf="${i}" aria-selected="${i === view.rfTab}" tabindex="${i === view.rfTab ? 0 : -1}">` +
-      `<code>${esc(route.id || route.from)}</code> <small>${esc(fileName(file))}</small>${repoTag(view.routeFiles[file].loc)} ${releaseTag({ release, latest })}</button>`).join('')}</div>`
+      `<code>${esc(route.id || route.from)}</code> <small>${esc(fileName(file))}</small>${repoTag(view.routeFiles[file].loc)} ${fileCountryTag(path, code)} ${releaseTag({ release, latest })}</button>`).join('')}</div>`
     : '';
-  $('route-flow').innerHTML = tabs + found.map(({ route, file, release, latest }, i) => {
-    const flow = Camel.followRoutes(route, view.camel, file);
-    return `<div class="rf-route" data-rf="${i}"${found.length > 1 && i !== view.rfTab ? ' hidden' : ''}><div class="rf-head">route <code>${esc(route.id || route.from)}</code> ${at(file, route.line)}${routeRepoTag({ id: route.id, from: route.from, froms: Camel.fromUris(route), file })} ${found.length > 1 ? releaseTag({ release, latest }) : ''}</div>` +
+  $('route-flow').innerHTML = tabs + found.map(({ route, file, release, latest, path }, i) => {
+    // Its calls go to the routes of the same country: the API's, else that of its file.
+    const country = code || fileCountries(path)[0] || '';
+    view.flowCountry = country;
+    const pathOf = x => { const loc = view.routeFiles[x.file].loc; return loc ? loc.path : ''; };
+    const flow = Camel.followRoutes(route, view.camel, file, undefined, x => Country.fileRank(pathOf(x), country, countryCodes()), name => propertyValuesFor(name, country, view.family, view.values));
+    return `<div class="rf-route" data-rf="${i}"${found.length > 1 && i !== view.rfTab ? ' hidden' : ''}><div class="rf-head">route <code>${esc(route.id || route.from)}</code> ${at(file, route.line)}${routeRepoTag({ id: route.id, from: route.from, froms: Camel.fromUris(route), file })} ${fileCountryTag(path, code)} ${found.length > 1 ? releaseTag({ release, latest }) : ''}</div>` +
       `<ol>${(route.froms.length ? route.froms : [{ uri: route.from, line: route.fromLine }]).map(f => `<li><span class="rf-kind">from</span> <code>${esc(f.uri)}</code> ${at(file, f.line)}</li>`).join('')}${flow.steps.map(stepHtml).join('')}</ol></div>`;
   }).join('') + referenceCheck([...refs.values()], at, how) +
     (missing ? `<p class="note">Only routes in the pulled files are followed. ${view.routeFiles.some(f => f.key === 'routeRef')
@@ -2852,6 +3953,52 @@ function drawRouteFlow() {
   $('route-flow-state').className = 'state' + (refs.size && !bad ? ' ok' : '');
   drawRouteFlowButtons();
 }
+
+// ---- Processor Logic: what a Processor's method does, read from its code by fixed rules (shared/logic.js) ----
+
+// What the user hid (the rules of a method) and opened (those after the first ones), kept while the page is open.
+const logicHidden = new Set();
+const logicMore = new Set();
+function logicHtml(p, method) {
+  if (p.state !== 'ok') return '';
+  if (!p.logic) p.logic = new Map();
+  if (!p.logic.has(method)) {
+    let found = null;
+    try { found = Logic.processorLogic(p.file.content, method); } catch { /* code it cannot read: says so below */ }
+    p.logic.set(method, found);
+  }
+  const l = p.logic.get(method);
+  const title = `<span class="pl-title">Processor Logic</span> <code>${esc(l && l.method ? l.method : method)}()</code>`;
+  if (!l || l.missing) return `<div class="pl">${title} <span class="rf-note">${l ? `there is no ${esc(method)}() in ${esc(p.simple)}${l.parent ? `: it may be in its parent class ${esc(l.parent)}` : ''}` : `${esc(p.simple)} cannot be read`}</span></div>`;
+  const key = `${p.key} ${method}`;
+  const line = r => `<a href="#" class="pl-line" data-logic="${esc(p.key)}" data-at="${r.line}" title="Show in the Processor pane">line ${r.line}</a>`;
+  const item = (r, whole) => `<li class="pl-${r.kind}"><span${!whole && r.text !== r.full ? ` title="${esc(r.full)}"` : ''}>${esc(whole ? r.full : r.text)}</span> ${line(r)}</li>`;
+  const first = l.rules.slice(0, Logic.MAX_RULES), rest = l.rules.slice(Logic.MAX_RULES);
+  // Under "more": the other rules, after those above that were shortened, in full.
+  const cut = first.filter(r => r.text !== r.full);
+  const more = [rest.length ? `+ ${rest.length} more` : '', cut.length || l.summary !== l.full ? 'shortened text in full' : ''].filter(Boolean).join(', ');
+  const from = l.from === 'comment' ? '<span class="rf-tag" title="The first sentence of the Javadoc: check that it still fits the code">from comment</span>'
+    : '<span class="rf-tag" title="Made from the class name and the rules below: there is no Javadoc">from code</span>';
+  return `<details class="pl" data-logic-key="${esc(key)}"${logicHidden.has(key) ? '' : ' open'}><summary>${title} <span class="pl-summary"${l.summary !== l.full ? ` title="${esc(l.full)}"` : ''}>${esc(l.summary)}</span> ${from} <span class="rf-toggle" aria-hidden="true"></span></summary>` +
+    (l.note ? `<p class="rf-note">${esc(l.note)}</p>` : '') +
+    (first.length ? `<ul>${first.map(r => item(r, false)).join('')}</ul>` : `<p class="rf-note">No rule recognised in ${esc(l.method)}(): read the code.</p>`) +
+    (more ? `<details class="pl-more" data-more-key="${esc(key)}"${logicMore.has(key) ? ' open' : ''}><summary>${more}</summary>${l.summary !== l.full ? `<p>${esc(l.full)}</p>` : ''}<ul>${[...cut, ...rest].map(r => item(r, true)).join('')}</ul></details>` : '') +
+    '</details>';
+}
+document.addEventListener('toggle', e => {
+  const d = e.target.dataset || {};
+  if (d.logicKey) { if (e.target.open) logicHidden.delete(d.logicKey); else logicHidden.add(d.logicKey); }
+  if (d.moreKey) { if (e.target.open) logicMore.add(d.moreKey); else logicMore.delete(d.moreKey); }
+}, true);
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[data-logic]');
+  if (!a || !view) return;
+  e.preventDefault();
+  const i = view.rowProcs.findIndex(p => p.key === a.dataset.logic);
+  if (i < 0) return;
+  view.procTab = i;
+  jumpTo('processor', Number(a.dataset.at));
+});
 
 // The reference check under the Route flow: each route reference, and the route it leads to (or not).
 function referenceCheck(refs, at, how) {
@@ -3157,7 +4304,7 @@ function drawRouteTabs(pane) {
       : isRef(k) ? '<span class="tab-count ref" title="Reference Route file">ref</span>'
       : `<span class="tab-count${n ? '' : ' zero'}">${n}</span>`;
     return `<button type="button" class="pane-tab${n || isRef(k) ? '' : ' empty'}" role="tab" data-file="${k}" aria-selected="${k === view.routeTab}"` +
-      ` title="${esc(f.loc ? f.loc.path : f.url)}">${esc(f.loc ? f.loc.path.split('/').pop() : f.url)} ${badge}${repoTag(f.loc)}${latest ? releaseTag(latest) : ''}</button>`;
+      ` title="${esc(f.loc ? f.loc.path : f.url)}">${esc(f.loc ? f.loc.path.split('/').pop() : f.url)} ${badge}${repoTag(f.loc)}${f.loc && fileCountries(f.loc.path).length ? ` ${fileCountryTag(f.loc.path, view.code)}` : ''}${latest ? releaseTag(latest) : ''}</button>`;
   }).join('') +
     `<label class="tab-filter" title="Hide the Route files where this row has no route"><input type="checkbox" class="route-hide"${hide ? ' checked' : ''}>` +
     ` Hide files without a route${hidden ? ` (${hidden} hidden)` : !any ? ' (none has one)' : ''}</label>`;
@@ -3167,6 +4314,8 @@ function drawPane(key) {
   const f = paneFile(key);
   const pane = view.panes[key];
   const q = cls => pane.querySelector('.' + cls);
+  const logic = q('pane-logic');
+  logic.hidden = true;
   if (key === 'processor' || key === 'template') drawProcTabs(pane, key);
   if (!f && key === 'template') {
     const t = view.rowTemplates[view.templateTab];
@@ -3220,16 +4369,21 @@ function drawPane(key) {
   const whole = view.whole[key] || !ranges.length;
   msg.className = 'pane-msg note';
   msg.textContent = key === 'command' && row && row.commandAuto
-    ? `From @CommandHandler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
+    ? `From @${row.commandAuto.handler.kind}Handler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
     : key === 'route' && f.key === 'routeRef' ? 'Reference Route file: the base routes that the routes call. Its routes are not matched to the Endpoint; see the reference check in Route flow.'
     : key === 'processor' ? procMessage(view.rowProcs[view.procTab], ranges.length)
     : key === 'template' ? templateMessage(view.rowTemplates[view.templateTab])
     : ranges.length ? ''
     : key === 'route' ? (view.byName && row
-      ? `No <route>${view.routeFiles.length > 1 ? ' in this file' : ''} has a <from uri> ending in _${row.endpoint.name}: showing the whole file.`
+      ? `No <route>${view.routeFiles.length > 1 ? ' in this file' : ''} has a <from uri> with _${row.endpoint.name} or direct:${row.endpoint.name}: showing the whole file.`
       : `No line in ${view.routeFiles.length > 1 ? 'this' : 'the'} Route file matches this API: showing the whole file.`)
     : row ? `No ${f.label} method for this row: showing the whole file.` : '';
   msg.hidden = !msg.textContent;
+  if (key === 'processor') {
+    const p = view.rowProcs[view.procTab];
+    logic.innerHTML = [...p.methods].map(m => logicHtml(p, m)).join('');
+    logic.hidden = !logic.innerHTML;
+  }
 
   const lines = f.content.split(/\r?\n/);
   const markSet = new Set(marks);
