@@ -195,13 +195,12 @@
           <p class="note">Your browser may ask once to allow several downloads. The files hold the code of these repositories: keep them as safe as a checkout, never in a public place.</p>
         </div>
       </div>
-      <!-- After a Pull: one sub-tab each for Folders, Endpoints, Util and Layers (only the chosen one shows) -->
+      <!-- After a Pull: one sub-tab each for Folders, Endpoints and Components (only the chosen one shows) -->
       <div id="repo-subs" hidden>
         <div id="repo-subtabs" class="subtabs" role="tablist" aria-label="Repository results">
           <button type="button" class="subtab" role="tab" id="sub-folders" data-sub="folders" aria-controls="repo-result" aria-selected="false" tabindex="-1">Folders <span class="subtab-count" id="sub-folders-count"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="eps-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count" title="Mappings in the Endpoint files"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-util" data-sub="util" aria-controls="um-result" aria-selected="false" tabindex="-1">Util <span class="subtab-count" id="sub-util-count" title="Classes in the util folders"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-layers" data-sub="layers" aria-controls="ly-result" aria-selected="false" tabindex="-1">Layers <span class="subtab-count" id="sub-layers-count" title="Rows in all the layer lists"></span></button>
+          <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="eps-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count" title="Rows in all the Endpoints lists"></span></button>
+          <button type="button" class="subtab" role="tab" id="sub-components" data-sub="components" aria-controls="cm-result" aria-selected="false" tabindex="-1">Components <span class="subtab-count" id="sub-components-count" title="Rows in all the Components lists"></span></button>
         </div>
       <section id="repo-result" class="card repo-sub" data-sub="folders" role="tabpanel" aria-labelledby="sub-folders">
         <div class="card-title rf-title">Folders <span id="repo-state" class="state"></span>
@@ -216,7 +215,7 @@
         <div id="repo-tree" class="repo-tree"></div>
       </section>
       <section id="eps-result" class="card repo-sub" data-sub="endpoints" role="tabpanel" aria-labelledby="sub-endpoints">
-        <!-- Sub-sub-tabs: API File and Controller (files by name) -->
+        <!-- Sub-sub-tabs: API File and Controller (files by name), then Validator and Model (made by app.js) -->
         <div id="ep-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Endpoints">
           <button type="button" class="subtab subsubtab" role="tab" data-bmsub="api" aria-controls="af-result" aria-selected="true" tabindex="0">API File <span class="subtab-count" id="sub-apis-count"></span></button>
           <button type="button" class="subtab subsubtab" role="tab" data-bmsub="controller" aria-controls="cf-result" aria-selected="false" tabindex="-1">Controller <span class="subtab-count" id="sub-controllers-count"></span></button>
@@ -255,30 +254,32 @@
             </table>
           </div>
         </div>
+        <div id="ep-panels"></div>
       </section>
-      <section id="ly-result" class="card repo-sub" data-sub="layers" role="tabpanel" aria-labelledby="sub-layers" hidden>
-        <!-- One list per usual Enterprise folder (processing, service, dao, integration, config, constants, model), made by app.js -->
-        <span id="ly-state" class="state" hidden></span>
-        <div id="ly-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Layers"></div>
-        <div id="ly-panels"></div>
-      </section>
-      <section id="um-result" class="card repo-sub" data-sub="util" role="tabpanel" aria-labelledby="sub-util">
-        <div class="card-title rf-title">Util <span id="um-state" class="state"></span>
-          <span class="rf-all">
-            <span class="ep-folder-label">Java files under folders</span>
-            <input id="um-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: remit* (names starting with remit), base/remittance (folders in a row), *Utils.java (file names, in any folder)" placeholder="util, utils" autocomplete="off">
-            <button id="um-go" type="button">Map util</button>
-            <button id="um-copy" type="button" hidden>Copy</button>
-          </span>
+      <section id="cm-result" class="card repo-sub" data-sub="components" role="tabpanel" aria-labelledby="sub-components" hidden>
+        <!-- Sub-sub-tabs: Processing, Service, DAO, Domain, Integration, Config, Constants (made by app.js), then Util -->
+        <div id="cm-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Components">
+          <button type="button" class="subtab subsubtab" role="tab" data-bmsub="util" aria-controls="um-result" aria-selected="false" tabindex="-1">Util <span class="subtab-count" id="sub-util-count"></span></button>
         </div>
-        <!-- Folders with …Utils.java files that the list does not cover: a button each to add them -->
-        <p id="um-more" class="note folder-more" hidden></p>
-        <p id="um-note" class="note" hidden></p>
-        <div class="table-wrap">
-          <table id="um-table" hidden>
-            <thead><tr><th>Component</th><th>Country</th><th>Class</th><th>Java file</th><th>File path</th></tr></thead>
-            <tbody></tbody>
-          </table>
+        <div id="cm-panels"></div>
+        <div id="um-result" class="bm-sub" data-bmsub="util" role="tabpanel" hidden>
+          <div class="card-title rf-title">Util <span id="um-state" class="state"></span>
+            <span class="rf-all">
+              <span class="ep-folder-label">Java files under folders</span>
+              <input id="um-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: remit* (names starting with remit), base/remittance (folders in a row), *Utils.java (file names, in any folder)" placeholder="util, utils" autocomplete="off">
+              <button id="um-go" type="button">Map util</button>
+              <button id="um-copy" type="button" hidden>Copy</button>
+            </span>
+          </div>
+          <!-- Folders with …Utils.java files that the list does not cover: a button each to add them -->
+          <p id="um-more" class="note folder-more" hidden></p>
+          <p id="um-note" class="note" hidden></p>
+          <div class="table-wrap">
+            <table id="um-table" hidden>
+              <thead><tr><th>Component</th><th>Country</th><th>Class</th><th>Java file</th><th>File path</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </section>
       </div>

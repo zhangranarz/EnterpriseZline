@@ -652,10 +652,11 @@ $('pick-clear').addEventListener('click', () => {
 
 // ---- Repository tab: list every file of a repository and show its folders ----
 
-// The results in sub-tabs (Folders, Endpoints, Util, Layers): one shows at a time; the choice is
+// The results in sub-tabs (Folders, Endpoints, Components): one shows at a time; the choice is
 // remembered in this browser. Each sub-tab shows its count, taken from its card's state line.
-const REPO_SUBS = ['folders', 'endpoints', 'util', 'layers'];
+const REPO_SUBS = ['folders', 'endpoints', 'components'];
 function showRepoSub(name, focus = false) {
+  if (name === 'util' || name === 'layers') name = 'components';  // the tabs before Components
   if (!REPO_SUBS.includes(name)) name = 'folders';
   for (const k of REPO_SUBS) {
     const on = k === name;
@@ -677,7 +678,7 @@ $('repo-subtabs').addEventListener('keydown', e => {
   showRepoSub(REPO_SUBS[(now + (e.key === 'ArrowRight' ? 1 : REPO_SUBS.length - 1)) % REPO_SUBS.length], true);
 });
 // The count on each sub-tab follows its card's state line ("17 files, …", "reading 2 of 6 files…").
-for (const [k, id] of [['folders', 'repo-state'], ['endpoints', 'af-state'], ['apis', 'af-state'], ['controllers', 'cf-state'], ['util', 'um-state'], ['layers', 'ly-state']]) {
+for (const [k, id] of [['folders', 'repo-state'], ['apis', 'af-state'], ['controllers', 'cf-state'], ['util', 'um-state']]) {
   const update = () => {
     const text = $(id).textContent;
     const n = /reading/.test(text) ? '…' : ((text.match(/\d[\d,]*/) || [''])[0]);
@@ -1096,8 +1097,9 @@ function repoTables(scan) {
     { name: 'Folders', about: 'Every file, with its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
     { name: 'API File', about: 'The methods of the API files', rows: apiFileList.table() },
     { name: 'Controller', about: 'The methods of the Controller files, with their Command handler', rows: controllerFileList.table() },
-    { name: 'Util', about: 'The classes of the Util list', rows: utilList.table() },
-    ...layerLists.map(l => ({ name: l.def.label, about: `Layers › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
+    ...layerLists.filter(l => l.def.group === 'endpoints').map(l => ({ name: l.def.label, about: `Endpoints › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
+    ...layerLists.filter(l => l.def.group === 'components').map(l => ({ name: l.def.label, about: `Components › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
+    { name: 'Util', about: 'Components › Util: the classes of the Util list', rows: utilList.table() },
   ];
 }
 
@@ -1794,11 +1796,11 @@ function innerTabs(rowId, cardId, key, first) {
   });
   show(store.get(key) || first);
 }
-innerTabs('ep-subtabs', 'eps-result', 'epSub', 'api');
 
-// ---- Repository › Results › Layers: one list per usual Enterprise folder, with what its classes are and do ----
-// Each layer has its own folder box (a folder name anywhere in the path; data/mapper: mapper inside data), and
-// reads the scan's own files with shared/layers.js. API and Controller stay under Endpoints, Utils under Util.
+// ---- Repository › Results › Endpoints and Components: one list per usual Enterprise folder, with what its classes are and do ----
+// Each list (a "layer") has its own folder box (a folder name anywhere in the path; data/mapper: mapper inside data), and
+// reads the scan's own files with shared/layers.js. group: the sub-tab it is under. Endpoints also has API File and
+// Controller (methodList above), Components also has Util (componentList above), last.
 const Layers = window.EnterpriseZLayers;
 const STEREOTYPE = /^(Service|Component|Repository|Mapper|Controller|RestController|Configuration|Entity|Table|Embeddable|MappedSuperclass|Document|FeignClient|ConfigurationProperties|Data|Value|Builder|Getter|Setter|NoArgsConstructor|AllArgsConstructor|RequiredArgsConstructor|Transactional|Slf4j|Named|Singleton|ApplicationScoped|Stateless)$/;
 const oneLine = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -1830,7 +1832,15 @@ const classRow = (info, extra = {}) => ({ name: info.name, fqcn: fqcnOf(info), t
 
 const LAYERS = [
   {
-    key: 'processing', label: 'Processing', folders: 'processing',
+    key: 'validator', label: 'Validator', group: 'endpoints', folders: 'api/validator, validator, validators',
+    about: 'The classes that check a request before it is handled: their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+  },
+  {
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing',
     about: 'The classes that run a step of the business flow: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
@@ -1838,7 +1848,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'service', label: 'Service', folders: 'service, services',
+    key: 'service', label: 'Service', group: 'components', folders: 'service, services',
     about: 'The service classes and interfaces: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
@@ -1846,7 +1856,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'dao', label: 'DAO', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'],
+    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'],
     about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name',
     head: ['Name', 'Type', 'Methods / SQL ids', 'Tables', 'File', 'File path'],
     read: (info, text, file) => {
@@ -1866,7 +1876,18 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.ops.map(o => o.text).join('; '), r.tables.join(', ')],
   },
   {
-    key: 'integration', label: 'Integration', folders: 'integration, client, clients, gateway',
+    key: 'domain', label: 'Domain', group: 'components', folders: 'domain, entity, entities',
+    about: 'The entities and repositories (domain/entity, domain/repo): the fields of an entity, the methods of a repository',
+    head: ['Class', 'Type', 'Fields / methods', 'Java file', 'File path'],
+    read: info => {
+      const fields = info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`);
+      return [classRow(info, { items: fields.length || info.kind !== 'interface' ? fields : methodsOf(info).map(sig) })];
+    },
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.items)}</td>`,
+    cols: r => [r.fqcn, r.type, r.items.join('; ')],
+  },
+  {
+    key: 'integration', label: 'Integration', group: 'components', folders: 'integration, client, clients, gateway',
     about: 'The classes that call other systems: the calls, the URLs and settings they use',
     head: ['Class', 'Type', 'Calls', 'URLs / settings', 'Uses', 'Java file', 'File path'],
     read: (info, text) => {
@@ -1877,7 +1898,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.calls.map(o => o.text).join('; '), r.urls.map(o => o.text).join('; '), r.uses.join(', ')],
   },
   {
-    key: 'config', label: 'Config', folders: 'config, configuration',
+    key: 'config', label: 'Config', group: 'components', folders: 'config, configuration',
     about: 'The configuration classes: the beans they make and the settings they read',
     head: ['Class', 'Type', 'Beans', 'Settings', 'Java file', 'File path'],
     read: (info, text) => {
@@ -1888,7 +1909,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.beans.map(b => `${b.name} (${b.type})`).join('; '), r.keys.map(k => k.text).join(', ')],
   },
   {
-    key: 'constants', label: 'Constants', folders: 'constants, constant',
+    key: 'constants', label: 'Constants', group: 'components', folders: 'constants, constant',
     about: 'The constants and enum values, one row each',
     head: ['Class', 'Constant', 'Value', 'Java file', 'File path'],
     read: info => {
@@ -1901,8 +1922,8 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', folders: 'model, domain, vo, dto, entity, data', othersFirst: true,
-    about: 'The data classes (model, domain, vo, data): their fields. Files that another layer\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true,
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
@@ -1956,7 +1977,7 @@ function layerList(def) {
     const folder = box.value.trim() || def.folders;
     if (!list.length) {
       $(prefix + '-state').textContent = '';
-      note(`No ${[].concat(def.ext || '.java').join(' or ')} file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}${others ? ` (except ${others} that another layer picks)` : ''}. Change the folder names (several: separate with commas) and click ${$(prefix + '-go').textContent}.`);
+      note(`No ${[].concat(def.ext || '.java').join(' or ')} file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}${others ? ` (except ${others} that another list picks)` : ''}. Change the folder names (several: separate with commas) and click ${$(prefix + '-go').textContent}.`);
       layersState();
       return;
     }
@@ -1990,7 +2011,7 @@ function layerList(def) {
       listNote.incomplete(all, list, stopped),
       notClass ? `${notClass} file${notClass === 1 ? ' has' : 's have'} no class (or no mapper) to list.` : '',
       tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
-      others ? `${others} file${others === 1 ? '' : 's'} left out: another layer's folders pick ${others === 1 ? 'it' : 'them'}.` : '',
+      others ? `${others} file${others === 1 ? '' : 's'} left out: another list's folders pick ${others === 1 ? 'it' : 'them'}.` : '',
       listNote.failed(failed),
     ].filter(Boolean).join(' '), failed.length > 0);
     layersState();
@@ -2006,10 +2027,10 @@ function layerList(def) {
   });
   return self;
 }
-// The tabs and panels of the layers, made from LAYERS.
-$('ly-subtabs').innerHTML = LAYERS.map((d, i) => `<button type="button" class="subtab subsubtab" role="tab" data-bmsub="${d.key}" aria-controls="ly-${d.key}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${esc(d.label)} <span class="subtab-count" id="ly-${d.key}-count" hidden></span></button>`).join('');
-$('ly-panels').innerHTML = LAYERS.map((d, i) => `
-  <div id="ly-${d.key}" class="bm-sub" data-bmsub="${d.key}" role="tabpanel"${i ? ' hidden' : ''}>
+// The tabs and panels of the layers, made from LAYERS: those of Endpoints after Controller, those of Components before Util.
+const layerTab = d => `<button type="button" class="subtab subsubtab" role="tab" data-bmsub="${d.key}" aria-controls="ly-${d.key}" aria-selected="false" tabindex="-1">${esc(d.label)} <span class="subtab-count" id="ly-${d.key}-count" hidden></span></button>`;
+const layerPanel = d => `
+  <div id="ly-${d.key}" class="bm-sub" data-bmsub="${d.key}" role="tabpanel" hidden>
     <div class="card-title rf-title">${esc(d.label)} <span id="ly-${d.key}-state" class="state"></span>
       <span class="rf-all">
         <span class="ep-folder-label">${[].concat(d.ext || '.java').join(' and ')} files under folders</span>
@@ -2026,22 +2047,35 @@ $('ly-panels').innerHTML = LAYERS.map((d, i) => `
         <tbody></tbody>
       </table>
     </div>
-  </div>`).join('');
+  </div>`;
+const ofGroup = g => LAYERS.filter(d => d.group === g);
+$('ep-subtabs').insertAdjacentHTML('beforeend', ofGroup('endpoints').map(layerTab).join(''));
+$('ep-panels').innerHTML = ofGroup('endpoints').map(layerPanel).join('');
+$('cm-subtabs').insertAdjacentHTML('afterbegin', ofGroup('components').map(layerTab).join(''));
+$('cm-panels').innerHTML = ofGroup('components').map(layerPanel).join('');
 const layerLists = LAYERS.map(layerList);
-innerTabs('ly-subtabs', 'ly-result', 'lySub', 'processing');
-// The count on each layer's tab, and the Layers sub-tab's state: the classes of all layers, or reading.
+innerTabs('ep-subtabs', 'eps-result', 'epSub', 'api');
+innerTabs('cm-subtabs', 'cm-result', 'cmSub', 'processing');
+// The count of Endpoints and Components: the counts on their sub-sub-tabs added up ("…" while one is reading).
+function groupCounts() {
+  for (const [row, id] of [['ep-subtabs', 'sub-endpoints-count'], ['cm-subtabs', 'sub-components-count']]) {
+    const counts = [...$(row).querySelectorAll('.subtab-count')].map(c => c.textContent.trim()).filter(Boolean);
+    const n = counts.includes('…') ? '…' : counts.length ? String(counts.reduce((t, c) => t + Number(c.replace(/,/g, '')), 0)) : '';
+    $(id).textContent = n;
+    $(id).hidden = !n;
+  }
+}
+for (const row of ['ep-subtabs', 'cm-subtabs']) new MutationObserver(groupCounts).observe($(row), { childList: true, characterData: true, subtree: true });
+groupCounts();
+// The count on each layer's tab: its rows, or … while reading.
 function layersState() {
-  let total = 0, busy = false;
   for (const l of layerLists) {
     const text = $(l.prefix + '-state').textContent;
     const reading = /reading/.test(text);
-    busy = busy || reading;
     const n = reading ? '…' : (text ? String(l.rows.length) : '');
-    total += l.rows.length;
     $(l.prefix + '-count').textContent = n;
     $(l.prefix + '-count').hidden = !n;
   }
-  $('ly-state').textContent = busy ? 'reading…' : (total ? `${total} rows` : '');
 }
 const mapLayers = () => Promise.all(layerLists.map(l => l.map()));
 
@@ -2070,12 +2104,12 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { processing: ['Command'], service: ['Service'], dao: ['DAO', 'DAOImpl', 'Mapper'], integration: ['Integration'], config: ['Config', 'Resolver'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]'], processing: ['Command'], service: ['Service'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Repo'], integration: ['Integration'], config: ['Config', 'Resolver'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
+  ...[...layerLists.filter(l => l.def.group === 'endpoints'), ...layerLists.filter(l => l.def.group === 'components')].map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
   { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher'], map: () => utilList.map() },
-  ...layerLists.map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
 ];
 // The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
 const listsOfFile = (scan, path) => {
