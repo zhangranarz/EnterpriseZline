@@ -2104,7 +2104,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]'], processing: ['Command'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[Base]', 'Repo'], integration: ['Integration[NA]', 'Generator', 'Processor', 'Config', 'Model[Response]'], config: ['Config', 'Resolver'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]'], processing: ['Command'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[Base]', 'Repo'], integration: ['Integration[NA]', 'Generator', 'Processor', 'Config', 'Model[Response]'], config: ['Config', 'Resolver'], constants: ['Constants'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
