@@ -1229,8 +1229,9 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
   ];
   assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));
   assert.deepStrictEqual(['src/test/java/com/a/service/OrderServiceTest.java', 'src/test/java/com/a/service/PayService.java', 'pom.xml', 'Root.java', 'src/main/resources/mapper/OrderDao.xml',
-    'src/main/resources/application.properties', 'src/main/resources/application-sg.yml', 'src/main/resources/app.yaml', 'src/main/resources/routes/PAY.XML', 'README.md', 'src/main/resources/db/init.sql'].map(of),
-    ['Test', 'Test', 'XML', 'Others', 'Mapper[XML]', 'Properties', 'YML', 'YML', 'XML', 'Others', 'Others']);
+    'src/main/resources/application.properties', 'src/main/resources/application-sg.yml', 'src/main/resources/app.yaml', 'src/main/resources/routes/PAY.XML', 'README.md', 'src/main/resources/db/init.sql',
+    'src/main/resources/xsd/payment.xsd', 'src/main/resources/templates/submit.vm', 'src/main/resources/templates/receipt.FTL'].map(of),
+    ['Test', 'Test', 'XML', 'Others', 'Mapper[XML]', 'Properties', 'YML', 'YML', 'XML', 'Others', 'Others', 'XSD', 'Template', 'Template']);
   const folder = rules.find(r => r.name === '{Folder}[NA]');
   assert.deepStrictEqual([N.gives(folder, 'Mapper[NA]'), N.gives(folder, 'V1[NA]'), N.gives(folder, 'Others'), N.gives(folder, 'Mapper')], [true, true, false, false]);
   // Folder rules the user writes: the nearest folder wins, a subfolder with no rule goes by file name first, a/**/*.java keeps its subfolders.

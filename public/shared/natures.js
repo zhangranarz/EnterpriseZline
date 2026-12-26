@@ -71,6 +71,8 @@ const DEFAULT = [
   'Properties=*.properties',
   'YML=*.yml, *.yaml',
   'XML=*.xml',
+  'XSD=*.xsd',
+  'Template=*.vm, *.ftl',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA]; v1, v2, … and impl are skipped)',
   '{Folder}[NA]=*.java',
 ].join('\n');
