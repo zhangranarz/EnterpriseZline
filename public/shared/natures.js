@@ -48,6 +48,7 @@ const DEFAULT = [
   'Processor=*Processor.java',
   'Model[Response]=*Response.java',
   'Exception=*Exception.java',
+  'Setup=*Setup.java',
   'Entity[NA]=*Entity.java',
   'Model[NA]=*Dto.java, *Enum.java',
   'Constants=*Constants.java',
