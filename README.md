@@ -97,7 +97,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Entity[Detail], Entity[Feature], Entity[Group], Entity[Base], Repo | ending in `Detail`, `Feature`, `Group`, `Base`, `Repo` |
 | Model[RequestBody], Model[Info], Model[VO], Model[Details], Model[Response] | ending in `RequestBody`, `Info`, `VO`, `Details`, `Response` |
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
-| Utils, Publisher, Generator, Processor | ending in `Utils`, `Publisher`, `Generator`, `Processor` |
+| Utils, Publisher, Generator, Processor, Exception | ending in `Utils`, `Publisher`, `Generator`, `Processor`, `Exception` |
 | Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
 | DAO | any other `.java` file under a folder `dao`, at any depth: `dao/TranHelper.java` |
 | Entity[NA] | any other `.java` file under a folder `entity` or `entities`, at any depth: `entity/TranDtl.java` |

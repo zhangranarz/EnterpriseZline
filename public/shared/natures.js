@@ -42,6 +42,7 @@ const DEFAULT = [
   'Generator=*Generator.java',
   'Processor=*Processor.java',
   'Model[Response]=*Response.java',
+  'Exception=*Exception.java',
   '# Any other .java file under a folder vo (any depth): Model[VO]',
   'Model[VO]=vo/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
