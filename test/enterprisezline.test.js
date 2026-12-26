@@ -1215,14 +1215,18 @@ test('File natures: by name and folders, the first rule that fits, rules the use
     'processing/SubmitCommand.java', 'processing/Helper.java', 'service/OrderService.java', 'service/impl/OrderServiceImpl.java', 'service/impl/Helper.java', 'service/Helper.java',
     'utils/MoneyUtils.java', 'utils/EventPublisher.java', 'utils/X.java', 'vo/OrderVO.java', 'vo/Order.java', 'service/JobRunner.java', 'AppBootApplication.java',
     'web/OrderController.java', 'web/PayRequestDetail.java', 'web/OrderDetail.java', 'web/OrderBase.java', 'web/IdGenerator.java', 'web/OrderServiceImpl.java', 'config/WebController.java',
-  ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)), [
+    'api/pay/service/PayService.java', 'api/pay/dao/PayDAO.java', 'config/model/AppRequest.java', 'service/model/PayRequest.java', 'web/Database.java', 'web/Shapi.java', 'web/Audit.java',
+    'service/PayServiceImpl.java', 'dao/PayDaoImpl.java', 'model/PayResponse.java', 'dto/PayDto.java', 'constant/AppConstants.java', 'client/PayClient.java', 'gateway/IdGenerator.java', 'web/OrderDao.java',
+  ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)).concat(of('src/main/resources/mapper/OrderDao.xml'), of('src/test/java/com/a/service/PayService.java')), [
     'Controller', 'Api', 'Api[NA]', 'Validator', 'Validator[NA]', 'Config', 'Resolver', 'Config[NA]', 'Constants', 'Constants[NA]', 'DAO', 'DAO[NA]', 'DAOImpl', 'DAOImpl[NA]',
     'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Entity[Base]', 'Repo', 'Repo[NA]', 'DAO', 'DAO[NA]',
     'Model[VO]', 'Model[NA]', 'Integration[NA]', 'Integration[NA]', 'Generator', 'Config', 'Processor', 'Model[Response]',
     'Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[NA]',
     'Command', 'Command[NA]', 'Service', 'ServiceImpl', 'ServiceImpl[NA]', 'Service[NA]', 'Utils', 'Publisher', 'Utils[NA]', 'Model[VO]', 'Model[NA]', 'Runner', 'Boot',
-    'Controller', 'Model[RequestDetail]', 'Entity[Detail]', 'Entity[Base]', 'Generator', 'Others', 'Config[NA]',
-    'Test', 'Others', 'Others']);
+    'Controller', 'Model[RequestDetail]', 'Entity[Detail]', 'Entity[Base]', 'Generator', 'ServiceImpl', 'Config[NA]',
+    'Service', 'DAO', 'Model[Request]', 'Model[Request]', 'Others', 'Others', 'Others',
+    'ServiceImpl', 'DAOImpl', 'Model[Response]', 'Model[NA]', 'Constants', 'Integration[NA]', 'Generator', 'DAO',
+    'Test', 'Others', 'Others', 'Mapper[XML]', 'Test']);
   const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
   assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.names, mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java', 'Processor:*Step.java'], ['Orchestrator', 'Processor'], ['not a rule']]);
   assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java' });
