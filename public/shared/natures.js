@@ -67,6 +67,10 @@ const DEFAULT = [
   'Utils[NA]=util/**/*.java, utils/**/*.java',
   '# MyBatis mapper XML: an .xml file under a folder mapper (any depth)',
   'Mapper[XML]=mapper/**/*.xml',
+  '# Other files by their type (upper or lower case alike)',
+  'Properties=*.properties',
+  'YML=*.yml, *.yaml',
+  'XML=*.xml',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA]; v1, v2, … and impl are skipped)',
   '{Folder}[NA]=*.java',
 ].join('\n');

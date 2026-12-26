@@ -106,8 +106,9 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Entity[NA] | any other `.java` file under a folder `entity` or `entities`, at any depth: `entity/TranDtl.java` |
 | Utils[NA] | any other `.java` file under a folder `util` or `utils`, at any depth: `util/Tran.java` |
 | Mapper[XML] | an `.xml` file under a folder `mapper`, at any depth (MyBatis mapper XML, e.g. `resources/mapper/OrderDao.xml`) |
+| Properties, YML, XML | any other file by its type: `.properties`; `.yml` or `.yaml`; `.xml` (`pom.xml`, route files), upper or lower case alike |
 | *Folder*[NA] | any other `.java` file: the name of the folder it is in, first letter upper case, the rest lower case, and `[NA]`: `data/mapper/X.java` is Mapper[NA]; version folders (`v1`, `v2.1`) and `impl` are skipped, so `service/impl/Helper.java` is Service[NA] and `api/v1/X.java` Api[NA] |
-| Others | every other file: not `.java` (`.xml`, `.yml`, `pom.xml`, …), or a `.java` file in no folder |
+| Others | every other file (`.sql`, `.json`, `.md`, …), `package-info.java`, or a `.java` file in no folder |
 
 A name says what a file is meant to be, not what its code does: a badly named class gets the wrong tag, and a file has one nature only (`PaymentValidatorTest.java` is a Test, and a Runner is a Runner in any folder). Upper or lower case does not matter (`OrderDao.java` is a DAO), except that an ending must start a word, with a capital: `OrderBase.java` and `KnowledgeBase.java` are Entity[Base], `Database.java` is not, and `Audit.java` is not a Test (`*IT.java`). If you changed the rules in Settings before, click **Restore the usual rules** to get these.
 
