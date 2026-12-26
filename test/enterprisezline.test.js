@@ -1223,7 +1223,7 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
     ['util/Tran.java', 'Utils[NA]'], ['utils/Tran.java', 'Utils[NA]'], ['utils/sub/Tran.java', 'Utils[NA]'], ['util/TranService.java', 'Service'],
     ['web/OrderEntity.java', 'Entity[NA]'], ['web/OrderDto.java', 'Model[NA]'], ['web/OrderDTO.java', 'Model[NA]'], ['web/OrderEnum.java', 'Model[NA]'], ['web/OrderConstants.java', 'Constants'],
     ['web/PayClient.java', 'Integration'], ['web/PayRepository.java', 'Repo'], ['web/AppConfigProperties.java', 'Config'], ['web/package-info.java', 'Others'], ['dao/DaoUtil.java', 'Utils'],
-    ['dao/TranDaoBase.java', 'DAO'], ['api/v1/X.java', 'Api[NA]'], ['api/v2/impl/X.java', 'Api[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
+    ['dao/TranDaoBase.java', 'DAO'], ['web/PayResponseBody.java', 'Model[ResponseBody]'], ['vo/PayResponseBody.java', 'Model[ResponseBody]'], ['web/PayResponse.java', 'Model[Response]'], ['api/v1/X.java', 'Api[NA]'], ['api/v2/impl/X.java', 'Api[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
     ['web/Database.java', 'Web[NA]'], ['web/Audit.java', 'Web[NA]'], ['service/JobRunner.java', 'Runner'], ['AppBootApplication.java', 'Boot'],
   ];
   assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));

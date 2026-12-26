@@ -34,6 +34,7 @@ const DEFAULT = [
   'Repo=*Repo.java',
   'Model[Request]=*Request.java',
   'Model[RequestBody]=*RequestBody.java',
+  'Model[ResponseBody]=*ResponseBody.java',
   'Model[Info]=*Info.java',
   'Model[VO]=*VO.java',
   'Model[Details]=*Details.java',
