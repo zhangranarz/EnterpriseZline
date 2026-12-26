@@ -200,10 +200,8 @@
         <div id="repo-subtabs" class="subtabs" role="tablist" aria-label="Repository results">
           <button type="button" class="subtab" role="tab" id="sub-folders" data-sub="folders" aria-controls="repo-result" aria-selected="false" tabindex="-1">Folders <span class="subtab-count" id="sub-folders-count"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="eps-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count" title="Mappings in the Endpoint files"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-routes" data-sub="routes" aria-controls="rm-result" aria-selected="false" tabindex="-1">Routes <span class="subtab-count" id="sub-routes-count"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-beans" data-sub="beans" aria-controls="bm-result" aria-selected="false" tabindex="-1">Components <span class="subtab-count" id="sub-beans-count" title="Beans in the XML files"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-layers" data-sub="layers" aria-controls="ly-result" aria-selected="false" tabindex="-1">Layers <span class="subtab-count" id="sub-layers-count" title="Rows in all the layer lists"></span></button>
-          <button type="button" class="subtab" role="tab" id="sub-templates" data-sub="templates" aria-controls="tm-result" aria-selected="false" tabindex="-1">Template <span class="subtab-count" id="sub-templates-count"></span></button>
         </div>
       <section id="repo-result" class="card repo-sub" data-sub="folders" role="tabpanel" aria-labelledby="sub-folders">
         <div class="card-title rf-title">Folders <span id="repo-state" class="state"></span>
@@ -258,45 +256,11 @@
           </div>
         </div>
       </section>
-      <section id="rm-result" class="card repo-sub" data-sub="routes" role="tabpanel" aria-labelledby="sub-routes">
-        <div class="card-title rf-title">Routes <span id="rm-state" class="state"></span>
-          <span class="rf-all">
-            <span class="ep-folder-label">XML files under folders</span>
-            <input id="rm-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: remit* (names starting with remit), base/remittance (folders in a row), *Processor.java (file names, in any folder)" placeholder="routes, resources" autocomplete="off">
-            <button id="rm-go" type="button">Map routes</button>
-            <button id="rm-copy" type="button" hidden>Copy</button>
-          </span>
-        </div>
-        <p id="rm-note" class="note" hidden></p>
-        <div class="table-wrap">
-          <table id="rm-table" hidden>
-            <thead><tr><th>Route Id</th><th>From URI</th><th>Country</th><th>File</th><th>File path</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </section>
       <section id="ly-result" class="card repo-sub" data-sub="layers" role="tabpanel" aria-labelledby="sub-layers" hidden>
         <!-- One list per usual Enterprise folder (processing, service, dao, integration, config, constants, model), made by app.js -->
         <span id="ly-state" class="state" hidden></span>
         <div id="ly-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Layers"></div>
         <div id="ly-panels"></div>
-      </section>
-      <section id="tm-result" class="card repo-sub" data-sub="templates" role="tabpanel" aria-labelledby="sub-templates">
-        <div class="card-title rf-title">Template <span id="tm-state" class="state"></span>
-          <span class="rf-all">
-            <span class="ep-folder-label">.vm and .ftl files under folders</span>
-            <input id="tm-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: mail* (names starting with mail), mail/templates (folders in a row), *.vm, *.ftl (every such file)" placeholder="template, templates" autocomplete="off">
-            <button id="tm-go" type="button">Map templates</button>
-            <button id="tm-copy" type="button" hidden>Copy</button>
-          </span>
-        </div>
-        <p id="tm-note" class="note" hidden></p>
-        <div class="table-wrap">
-          <table id="tm-table" hidden>
-            <thead><tr><th>Template file</th><th>Country</th><th>Service version</th><th>Used by route</th><th>File path</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
       </section>
       <section id="bm-result" class="card repo-sub" data-sub="beans" role="tabpanel" aria-labelledby="sub-beans">
         <!-- Sub-sub-tabs: Processor, Util (the same for util folders), and Bean (the bean id -> class -> Java file list) -->
@@ -344,7 +308,9 @@
         <div id="bm-bean" class="bm-sub" data-bmsub="bean" role="tabpanel">
           <div class="card-title rf-title">Bean <span id="bm-state" class="state"></span>
             <span class="rf-all">
-              <span id="bm-from" class="ep-folder-label">from the XML files under routes, resources</span>
+              <span class="ep-folder-label">XML files under folders</span>
+              <input id="bm-folder" aria-label="Folder names, separated by commas" title="Folder names, separated by commas. Also: pay* (names starting with pay), spring/beans (folders in a row), *beans*.xml (file names, in any folder)" placeholder="routes, resources" autocomplete="off">
+              <button id="bm-go" type="button">Map beans</button>
               <button id="bm-copy" type="button" hidden>Copy</button>
             </span>
           </div>

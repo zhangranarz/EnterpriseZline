@@ -338,20 +338,6 @@
     return resource ? { scheme: m[1].toLowerCase(), resource, dynamic: /\$\{|\{\{/.test(resource) } : null;
   }
 
-  // The templates a route uses, at any depth, each once: [{ resource, dynamic, line }].
-  function routeTemplates(route) {
-    const out = [];
-    const walk = list => {
-      for (const s of list) {
-        const t = templateRef(s);
-        if (t && !out.some(x => x.resource === t.resource)) out.push({ ...t, line: s.line });
-        walk(s.children);
-      }
-    };
-    walk(route.steps || []);
-    return out;
-  }
-
   // The other routes a route calls: the endpoint names of its direct:/seda:/vm: sends, at any depth
   // (inside choice, doTry, …), each once, in order. With an exchange property in the name: one for each of its values.
   function routeCalls(route) {
@@ -432,7 +418,7 @@
     return list.map(x => ({ ...x.route, release: x.rel ? x.rel.join('.') : '', latest: differ && isTop(x) }));
   }
 
-  const api = { releaseIn, routeRelease, sortByRelease, parseXml, parseRoutes, followRoutes, fromUris, internalName, beanCall, beanDefs, resolveBeans, profilesMeet, parseBeans, beanRef, routeCalls, propertyCalls, propertyIn, withValue, fileValues, routeBeans, templateRef, routeTemplates };
+  const api = { releaseIn, routeRelease, sortByRelease, parseXml, parseRoutes, followRoutes, fromUris, internalName, beanCall, beanDefs, resolveBeans, profilesMeet, parseBeans, beanRef, routeCalls, propertyCalls, propertyIn, withValue, fileValues, routeBeans, templateRef };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZCamel = api;
 })();

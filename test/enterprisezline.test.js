@@ -1786,7 +1786,7 @@ test('a repository and its base: names, family, files together, what overrides w
 
   const rows = F.markOverrides([
     { id: 'v', froms: ['direct:v'], level: 0 }, { id: 'v2', froms: ['direct:v?x=1'], level: 1 }, { id: 'a', froms: ['direct:a'], level: 1 }, { id: 'v', from: 'direct:z', level: 2 },
-  ], F.routeKeys);
+  ], r => [r.id && `id ${r.id}`, ...(r.froms && r.froms.length ? r.froms : [r.from]).filter(Boolean).map(u => `from ${u.split('?')[0]}`)].filter(Boolean));
   assert.deepStrictEqual(rows.map(r => [r.overridden, r.overrides]), [[false, [1, 2]], [true, []], [false, []], [true, []]]);
 });
 
@@ -1817,7 +1817,7 @@ test('demo spl-payments extends spl-core: paths, API, Controller and Processors 
 });
 
 test('Velocity templates: the velocity: steps of a route, and their .vm files', () => {
-  const { parseRoutes, templateRef, routeTemplates } = require('../public/shared/camel');
+  const { parseRoutes, templateRef } = require('../public/shared/camel');
   const { templateFinder, templateName, filesInFolders } = require('../public/shared/location');
   const { mergeFiles } = require('../public/shared/family');
   const of = target => { const r = templateRef({ kind: 'to', target }); return r && (r.dynamic ? 'dynamic' : r.resource); };
@@ -1828,7 +1828,6 @@ test('Velocity templates: the velocity: steps of a route, and their .vm files', 
   assert.strictEqual(templateRef({ kind: 'log', target: 'velocity:a.vm' }), null);
   assert.deepStrictEqual(templateRef({ kind: 'to', target: 'freemarker:classpath:templates/a.ftl?contentCache=true' }), { scheme: 'freemarker', resource: 'templates/a.ftl', dynamic: false });
   const [route] = parseRoutes('<routes>\n<route id="r"><from uri="direct:a"/>\n<to url="velocity:templates/a.vm"/>\n<choice><when><simple>x</simple>\n<to uri="velocity:templates/b.vm"/><to uri="velocity:templates/a.vm"/></when></choice></route></routes>');
-  assert.deepStrictEqual(routeTemplates(route).map(t => [t.resource, t.line]), [['templates/a.vm', 3], ['templates/b.vm', 5]]);
 
   const files = ['app/src/main/resources/templates/a.vm', 'lib/src/main/resources/templates/a.vm', 'lib/src/main/resources/templates/mail/b.vm', 'app/src/test/resources/templates/b.vm',
     'app/src/main/resources/x/c.vm', 'lib/src/main/resources/y/c.vm', 'app/src/main/webapp/template/d.vm', 'app/src/main/resources/templates/a.xml'];

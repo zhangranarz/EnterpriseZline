@@ -479,8 +479,6 @@ function folderTag(path, code = null) {
   const wrong = c && code != null && c.code !== code;
   return c ? `<span class="ctry ${wrong ? 'other' : 'only'}" title="${esc(`For ${c.name || c.code}: the file is in the folder "${c.folder}"${wrong ? `; the API is ${code ? `for ${countryCodes().get(code) || code}` : 'regional'}` : ''}`)}">${esc(c.code)}</span>` : '';
 }
-// What makes two routes of a family the same one (Family.routeKeys): only in files for the same countries.
-const routeKeysOf = (r, path) => Family.routeKeys(r).map(k => `${[...fileCountries(path)].sort().join(',')} ${k}`);
 // For messages: there were only files for (other) countries.
 const othersOnlyText = code => (code ? `Only route files for other countries have this method: none is for ${code}, and none is regional.` : 'Only route files for a country have this method: none is regional.');
 // Under the API: its country. found: what the code says about it (Country.ofMatch, null: no country);
@@ -506,12 +504,10 @@ $('countries').addEventListener('input', () => {
   store.set('countries', $('countries').value.trim());
   showCountries();
   showApiCountry();
-  if (repoScan && rmRows.length) drawRouteTable(repoScan);
   apiFileList.draw();
   controllerFileList.draw();
   processorList.draw();
   utilList.draw();
-  drawTemplates();
 });
 
 // ---- Settings › File natures: what a file is by its name (shared/natures.js), shown in Repository › Folders ----
@@ -657,9 +653,9 @@ $('pick-clear').addEventListener('click', () => {
 
 // ---- Repository tab: list every file of a repository and show its folders ----
 
-// The results in sub-tabs (Folders, Endpoints, Routes, Components, Layers, Template): one shows at a time; the choice is
+// The results in sub-tabs (Folders, Endpoints, Components, Layers): one shows at a time; the choice is
 // remembered in this browser. Each sub-tab shows its count, taken from its card's state line.
-const REPO_SUBS = ['folders', 'endpoints', 'routes', 'beans', 'layers', 'templates'];
+const REPO_SUBS = ['folders', 'endpoints', 'beans', 'layers'];
 function showRepoSub(name, focus = false) {
   if (!REPO_SUBS.includes(name)) name = 'folders';
   for (const k of REPO_SUBS) {
@@ -682,7 +678,7 @@ $('repo-subtabs').addEventListener('keydown', e => {
   showRepoSub(REPO_SUBS[(now + (e.key === 'ArrowRight' ? 1 : REPO_SUBS.length - 1)) % REPO_SUBS.length], true);
 });
 // The count on each sub-tab follows its card's state line ("17 files, …", "reading 2 of 6 files…").
-for (const [k, id] of [['folders', 'repo-state'], ['endpoints', 'af-state'], ['apis', 'af-state'], ['controllers', 'cf-state'], ['routes', 'rm-state'], ['beans', 'bm-state'], ['layers', 'ly-state'], ['templates', 'tm-state']]) {
+for (const [k, id] of [['folders', 'repo-state'], ['endpoints', 'af-state'], ['apis', 'af-state'], ['controllers', 'cf-state'], ['beans', 'bm-state'], ['layers', 'ly-state']]) {
   const update = () => {
     const text = $(id).textContent;
     const n = /reading/.test(text) ? '…' : ((text.match(/\d[\d,]*/) || [''])[0]);
@@ -938,7 +934,7 @@ function openScan(scan) {
   showRepoSub(store.get('repoSub') || 'folders');
   drawRepoTree();
   drawPulled();
-  const lists = Promise.all([apiFileList.map(), controllerFileList.map(), mapRoutes(), processorList.map(), utilList.map(), mapLayers()]);
+  const lists = Promise.all([apiFileList.map(), controllerFileList.map(), mapBeans(), processorList.map(), utilList.map(), mapLayers()]);
   suggestFolders();
   return lists;
 }
@@ -1082,7 +1078,7 @@ $('export-go').addEventListener('click', async () => {
       done.push(`${name} (${bytes.length < 1048576 ? `${Math.max(1, Math.round(bytes.length / 1024))} KB` : `${(bytes.length / 1048576).toFixed(1)} MB`})`);
     }
     if (back && back !== repoScan) openScan(back);
-    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, API File, Controller, Routes, Beans, Processor, Util, Template, the layers (Processing to Model) and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
+    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, API File, Controller, Beans, Processor, Util, the layers (Processing to Model) and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
   } catch (err) {
     say(`Export failed: ${err.message}`, true);
   } finally {
@@ -1092,7 +1088,7 @@ $('export-go').addEventListener('click', async () => {
 });
 // Until no list of the Repository tab is still reading.
 async function listsIdle() {
-  const busy = () => ['af', 'cf', 'rm', 'pm', 'um', 'bm', 'tm', ...LAYERS.map(d => 'ly-' + d.key)].some(p => /reading/.test($(p + '-state').textContent));
+  const busy = () => ['af', 'cf', 'pm', 'um', 'bm', ...LAYERS.map(d => 'ly-' + d.key)].some(p => /reading/.test($(p + '-state').textContent));
   for (let i = 0; i < 6000 && busy(); i++) await new Promise(r => setTimeout(r, 100));
 }
 // The lists of the scan shown, as sheets for Export: as Copy gives them, but every row (no filter).
@@ -1101,11 +1097,9 @@ function repoTables(scan) {
     { name: 'Folders', about: 'Every file, with its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
     { name: 'API File', about: 'The methods of the API files', rows: apiFileList.table() },
     { name: 'Controller', about: 'The methods of the Controller files, with their Command handler', rows: controllerFileList.table() },
-    { name: 'Routes', about: 'The Camel routes of the XML files', rows: rmTable() },
     { name: 'Beans', about: 'The beans of the XML files and their classes', rows: bmTable() },
     { name: 'Processor', about: 'The classes of the Processor list', rows: processorList.table() },
     { name: 'Util', about: 'The classes of the Util list', rows: utilList.table() },
-    { name: 'Template', about: 'The Velocity and FreeMarker templates and the routes that use them', rows: tmTable() },
     ...layerLists.map(l => ({ name: l.def.label, about: `Layers › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
   ];
 }
@@ -1142,7 +1136,7 @@ function drawOffline() {
   $('offline-only').disabled = !repos.length;
   $('offline-forget').hidden = !repos.length;
   $('offline-state').textContent = repos.length ? `${repos.length} repositor${repos.length === 1 ? 'y' : 'ies'} loaded` : 'none loaded';
-  const names = { rm: 'Routes', bm: 'Beans', af: 'API File', cf: 'Controller', pm: 'Processor', um: 'Util' };
+  const names = { bm: 'Beans', af: 'API File', cf: 'Controller', pm: 'Processor', um: 'Util' };
   $('offline-list').innerHTML = repos.map(r => `<li><b>${esc(r.project)}/${esc(r.repo)}</b>${r.base ? ` (base ${esc(r.base)})` : ''}: ${r.files.length} files, ${r.texts.size} with their text; from ${esc(r.source)}, exported ${esc(new Date(r.exported).toLocaleString())}` +
     `${Object.keys(r.lists).length ? `; lists: ${esc(Object.keys(r.lists).map(k => names[k] || k).join(', '))}` : ''}</li>`).join('');
   $('offline-use').textContent = !repos.length ? '' : offlineOnly() ? 'Everything is read from this copy; Bitbucket is not asked.'
@@ -1165,6 +1159,7 @@ function loadCopy(copy, name) {
     offline.repos.set(Off.key(r.project, r.repo), r);
     // Its lists, as if made here: the Route flow and the rest look them up. (An older copy's Endpoint list is no longer used.)
     delete r.lists.ep;
+    delete r.lists.rm;
     for (const url of urls) {
       for (const [prefix, data] of Object.entries(r.lists)) {
         if (!data || !Array.isArray(data.rows)) continue;
@@ -1458,25 +1453,12 @@ const controllerFileList = methodList('cf', 'api/*ApiController.java', [
 // enterprisezline.<prefix>Index:<url>|<project>/<repo>, so the Enterprise Trace tab can use it without scanning again ----
 
 const indexKey = (prefix, baseUrl, project, repo) => `${prefix}Index:${baseUrl.trim().replace(/\/+$/, '').toLowerCase()}|${project}/${repo}`;
-// The Endpoint File list is gone: its saved copies (epIndex) are removed.
+// The Endpoint File and Routes lists are gone: their saved copies (epIndex, rmIndex) are removed.
 try {
   const old = [];
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('enterprisezline.epIndex:')) old.push(k); }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^enterprisezline\.(ep|rm)Index:/.test(k)) old.push(k); }
   for (const k of old) localStorage.removeItem(k);
 } catch { /* storage unavailable */ }
-
-// The Routes list: Pull uses it to fill the Route box.
-const rmIndexKey = (baseUrl, project, repo) => indexKey('rm', baseUrl, project, repo);
-// values: those the files give their exchange properties (Camel.fileValues, with .file), see propertyValuesFor.
-function saveRmIndex(scan, folder, rows, values) {
-  const data = {
-    project: scan.project, repo: scan.repo, scanned: scan.folder, folder, at: Date.now(),
-    rows: rows.map(({ id, from, froms, calls, fixed, beans, templates, line, file }) => ({ id, from, froms, calls, ...(fixed && fixed.length ? { fixed } : {}), beans, templates, line, file })),
-    values,
-  };
-  return saveIndex(rmIndexKey(scan.cfg.baseUrl, scan.project, scan.repo), data);
-}
-const rmIndexes = baseUrl => savedIndexes('enterprisezline.' + rmIndexKey(baseUrl, '', '').slice(0, -1));
 
 // The API File and Controller lists, saved the same way (afIndex, cfIndex), with the files of the bases but
 // without overridden ones: Find Endpoint and Pull use them to fill the APIController box. Files are named as in shared/family.js.
@@ -1655,263 +1637,70 @@ function clearFilled(withEndpoint) {
   store.remove('filled');
 }
 
-// ---- Repository tab: the Route Id -> From URI mappings of the XML files under a "routes" folder ----
+// ---- Repository › Components › Bean: Bean Id -> class (and its Java file) in the XML files under its folders ----
 
-let rmRows = [];
-let rmRun = 0;
-// The XML files under a "routes" or a "resources" folder (any level); the old default "routes" alone moves to that.
-const RM_FOLDERS = 'routes, resources';
-$('rm-folder').value = !store.get('rmFolder') || store.get('rmFolder') === 'routes' ? RM_FOLDERS : store.get('rmFolder');
-$('rm-folder').addEventListener('input', () => store.set('rmFolder', $('rm-folder').value.trim()));
-$('rm-folder').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mapRoutes(); } });
-mapButton('rm', () => mapRoutes());
+let bmRun = 0;
+let bmExtra = '';  // the part of the Bean note about the reading (left out, stopped, not read)
+// The XML files under a "routes" or a "resources" folder (any level); at first the folders the Routes list had.
+const BM_FOLDERS = 'routes, resources';
+$('bm-folder').value = store.get('bmFolder') || (store.get('rmFolder') && store.get('rmFolder') !== 'routes' ? store.get('rmFolder') : '') || BM_FOLDERS;
+$('bm-folder').addEventListener('input', () => store.set('bmFolder', $('bm-folder').value.trim()));
+$('bm-folder').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mapBeans(); } });
+mapButton('bm', () => mapBeans());
 
-async function mapRoutes() {
+async function mapBeans() {
   if (!repoScan) return;
   const scan = repoScan;
-  const run = ++rmRun;
-  const folder = $('rm-folder').value.trim() || RM_FOLDERS;
-  // Beans reads the same files: say which folders.
-  $('bm-from').textContent = `from the XML files under ${folderNames(folder).join(', ')} (as Routes)`;
-  // "routes" folders first, in case there are too many files; test files only when the scan is of a test folder.
+  const run = ++bmRun;
+  const folder = $('bm-folder').value.trim() || BM_FOLDERS;
+  // Test files only when the scan is of a test folder.
   const everything = Loc.filesInFolders(scan.files, folderNames(folder), '.xml');
   const all = Loc.isTestFile(scan.folder + '/') ? everything : everything.filter(p => !Loc.isTestFile(p));
   const tests = everything.length - all.length;
   const list = all.slice(0, MAX_LIST_FILES);
-  $('rm-copy').hidden = true;
-  $('rm-table').hidden = true;
-  $('rm-state').textContent = 'reading…';
-  $('rm-state').className = 'state';
-  rmRows = [];
   bmRows = [];
   bmDone = false;
-  rmDone = false;
-  mapTemplates();  // says it is reading; it needs the routes
+  bmExtra = '';
   $('bm-copy').hidden = true;
   $('bm-table').hidden = true;
   $('bm-state').textContent = 'reading…';
   $('bm-state').className = 'state';
   $('bm-note').hidden = true;
-  const note = (text, bad = false) => { $('rm-note').textContent = text; $('rm-note').className = 'note' + (bad ? ' error' : ''); $('rm-note').hidden = !text; };
   if (!list.length && !scan.parents.length) {
-    $('rm-state').textContent = '';
     $('bm-state').textContent = '';
-    note(`No .xml file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}. Change the folder names (separate them with commas) and click Map routes.`);
-    $('bm-note').textContent = 'No XML files to read: see Routes.';
+    $('bm-note').textContent = `No .xml file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}. Change the folder names (separate them with commas) and click Map beans.`;
     $('bm-note').className = 'note';
     $('bm-note').hidden = false;
-    rmDone = true;
-    await mapTemplates();
     return;
   }
-  note('');
   const conn = connection();
   const failed = [];
-  let noRoute = 0;
   let filesRead = 0;
-  const values = [];
-  const stopped = await readList('rm', list, () => run === rmRun, failed, async file => {
+  const stopped = await readList('bm', list, () => run === bmRun, failed, async file => {
     const res = await readScanned(scan, file, conn);
-    if (run !== rmRun) return;
+    if (run !== bmRun) return;
     if (res.error) { failed.push(`${file.split('/').pop()}: ${res.error}`); return; }
     filesRead++;
-    const routes = Camel.parseRoutes(res.content);
-    if (!routes.length) noRoute++;
-    for (const r of routes) rmRows.push({ id: r.id, from: r.from, froms: Camel.fromUris(r), calls: Camel.routeCalls(r), fixed: Camel.propertyCalls(r), beans: Camel.routeBeans(r), templates: Camel.routeTemplates(r), line: r.line, file, browse: res.loc.browseUrl });
-    values.push(...Camel.fileValues(res.content).map(v => ({ ...v, file })));
     for (const b of Camel.beanDefs(res.content)) bmRows.push({ ...b, file, browse: res.loc.browseUrl });
   });
-  if (run !== rmRun) return;
-  const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  rmRows.sort((a, b) => byText(a.file, b.file) || a.line - b.line);
-  // The same From URI in more than one route: Camel starts only one of them.
-  // Files for different countries (payment-id.xml, payment-my.xml) are not loaded together.
-  const seen = new Map();
-  const inCountry = (r, u) => `${fileCountries(r.file).join(',')} ${u}`;
-  for (const r of rmRows) for (const u of new Set(r.froms)) seen.set(inCountry(r, u), (seen.get(inCountry(r, u)) || 0) + 1);
-  for (const r of rmRows) { r.dups = r.froms.filter(u => seen.get(inCountry(r, u)) > 1); r.level = 0; }
-  const ownRoutes = rmRows;
-  const baseIndexes = rmIndexes(scan.cfg.baseUrl);
-  rmRows = Family.markOverrides([...ownRoutes, ...baseRows(scan, baseIndexes, r => ({ ...r, froms: Camel.fromUris(r), dups: [] }))], r => routeKeysOf(r, r.file));
-  drawRouteTable(scan);
+  if (run !== bmRun) return;
   // Parents and aliases can name a bean of another file, or of a base.
   const fromBase = baseRows(scan, bmIndexes(scan.cfg.baseUrl), b => ({ ...b, parent: '', aliasOf: '' }));
   const ownBeans = Camel.resolveBeans([...bmRows.map(b => ({ ...b, level: 0 })), ...fromBase]).filter(b => !b.level);
   bmRows = Family.markOverrides([...ownBeans, ...fromBase], b => [b.id], (a, b) => Camel.profilesMeet(a.profile, b.profile));
   // With a Path, classes are still looked up in the whole repository.
   scan.classes = bmRows.length ? await familyFinder(scan.family, conn) : { find: () => null, complete: true };
-  if (run !== rmRun) return;
-  drawBeanTable(scan, filesRead);
-  bmDone = true;
-  const beansSaved = saveBmIndex(scan, ownBeans);
-  const files = filesRead;
-  const dups = new Set(rmRows.flatMap(r => r.dups)).size;
-  $('rm-state').textContent = `${ownRoutes.length} route${ownRoutes.length === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}${baseCount(scan, rmRows)}`;
-  $('rm-state').className = 'state' + (rmRows.length ? ' ok' : '');
-  const saved = saveRmIndex(scan, folder, ownRoutes, values);
-  note([
-    baseMissing(scan, baseIndexes),
-    saved && beansSaved ? 'Saved as the Routes index: Find Endpoint in the Enterprise Trace tab fills the Route box from it.' : listNote.unsaved(false),
+  if (run !== bmRun) return;
+  const saved = saveBmIndex(scan, ownBeans);
+  bmExtra = [
+    listNote.unsaved(saved),
     listNote.incomplete(all, list, stopped),
-    noRoute ? `${noRoute} file${noRoute === 1 ? ' has' : 's have'} no <route>.` : '',
     tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
-    dups ? `${dups} From URI${dups === 1 ? ' is' : 's are'} used by more than one route (marked).` : '',
-    listNote.failed(failed),
-  ].filter(Boolean).join(' '), failed.length > 0);
-  rmDone = true;
-  await mapTemplates();
-}
-
-// ---- Repository › Template: the Velocity (.vm) and FreeMarker (.ftl) templates, and the routes that use
-// them by <to uri="velocity:templates/x.vm"/> or "freemarker:templates/x.ftl" (the routes of the Routes list). The files are read for
-// their serviceVersionNumber. ----
-
-let tmRows = [];
-let tmRun = 0;
-let drawTemplates = () => {};  // draws the list again, set by mapTemplates
-let rmDone = false;  // the Routes list is complete
-const TM_FOLDERS = 'template, templates';
-const TM_FILES = ['.vm', '.ftl'];
-$('tm-folder').value = store.get('tmFolder') || TM_FOLDERS;
-$('tm-folder').addEventListener('input', () => store.set('tmFolder', $('tm-folder').value.trim()));
-$('tm-folder').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mapTemplates(); } });
-mapButton('tm', () => mapTemplates());
-
-// The serviceVersionNumber values of a template ([{ value, line, from }], see shared/template.js) as HTML;
-// link(v): the opening tag of a link to its line, or ''.
-const VERSION_FROM = {
-  variable: 'Set in a variable of the template',
-  default: 'The fallback in the template: the application can fill in another one',
-  'run time': 'An expression: the value is only known when the application runs',
-};
-const versionHtml = (versions, link = () => '') => versions.map(v => {
-  const a = link(v);
-  return `${a}<code>${esc(v.value) || '(empty)'}</code>${a ? '</a>' : ''}${v.from ? ` <span class="rf-tag" title="${VERSION_FROM[v.from]}">${v.from}</span>` : ''}`;
-}).join(', ');
-
-// The file name of a row of the list; of one not found, that in the name the route gives.
-const templateFile = r => (r.file || r.resource).split('/').pop();
-
-async function mapTemplates() {
-  if (!repoScan) return;
-  const scan = repoScan;
-  const run = ++tmRun;
-  const folder = $('tm-folder').value.trim() || TM_FOLDERS;
-  tmRows = [];
-  drawTemplates = () => {};
-  $('tm-table').hidden = $('tm-copy').hidden = $('tm-note').hidden = true;
-  $('tm-state').textContent = 'reading the routes…';
-  $('tm-state').className = 'state';
-  if (!rmDone) return;  // mapRoutes calls this again
-  const { files, complete } = await familyFinder(scan.family, connection());
-  if (run !== tmRun || repoScan !== scan) return;
-
-  // The template files under the folders, of this repository and its bases.
-  const isTest = Loc.isTestFile(scan.folder + '/');
-  const rows = [scan, ...scan.parents].flatMap((s, level) => Loc.filesInFolders(s.files, folderNames(folder), TM_FILES).filter(p => isTest || !Loc.isTestFile(p))
-    .map(p => ({ resource: Loc.templateName(p), file: Family.nameFrom(scan, s, p), level, uses: [], how: '' })));
-  Family.markOverrides(rows, r => [r.resource]);
-  const byFile = new Map(rows.map(r => [r.file, r]));
-  const listed = rows.length;
-
-  // Each route's templates: a file of the list, a file elsewhere (added), or none (added as not found).
-  const find = Loc.templateFinder(files);
-  const missing = new Map();
-  let dynamic = 0;
-  for (const route of rmRows.filter(r => !r.overridden)) {
-    for (const t of route.templates || []) {
-      if (t.dynamic) { dynamic++; continue; }
-      const use = { id: route.id || route.from, file: route.file, line: t.line, browse: route.browse };
-      const hit = find(route.file, t.resource);
-      if (hit && hit.path) {
-        if (!byFile.has(hit.path)) {
-          const w = Family.locate(hit.path, scan);
-          const row = { resource: t.resource, file: hit.path, level: levelIn(scan.family, w), uses: [], how: '', overridden: false, overrides: [] };
-          byFile.set(hit.path, row);
-          rows.push(row);
-        }
-        byFile.get(hit.path).uses.push({ ...use, byName: hit.how === 'name' ? t.resource : '' });
-      } else {
-        if (!missing.has(t.resource)) missing.set(t.resource, { resource: t.resource, file: '', level: 0, uses: [], several: hit ? hit.several : null });
-        missing.get(t.resource).uses.push(use);
-      }
-    }
-  }
-  const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-  tmRows = [...rows, ...missing.values()].sort((a, b) => byText(templateFile(a), templateFile(b)) || a.level - b.level || byText(a.file, b.file));
-
-  const mark = Loc.isCloud(scan.cfg) ? '#lines-' : '#';
-  const useHtml = u => `<code>${esc(u.id)}</code> <a href="${esc(u.browse)}${mark}${u.line}" target="_blank" rel="noopener" title="${esc(plainPath(u.file))}">${esc(u.file.split('/').pop())}:${u.line}</a>` +
-    (u.byName ? ` <span class="rf-tag" title="The route says ${esc(u.byName)}: only the file name fits">by name</span>` : '');
-  // Each file's serviceVersionNumber. The files of a base were mostly read with the base's own list.
-  const failed = [];
-  const toRead = tmRows.filter(r => r.file).slice(0, MAX_LIST_FILES);
-  const rowOf = new Map(toRead.map(r => [r.file, r]));
-  const conn = connection();
-  const stopped = await readList('tm', [...rowOf.keys()], () => run === tmRun, failed, async file => {
-    const res = await readNamed(scan, file, conn);
-    if (res.error) failed.push(`${file.split('/').pop()}: ${res.error}`);
-    else rowOf.get(file).versions = Template.serviceVersions(res.content, file);
-  });
-  if (run !== tmRun || repoScan !== scan) return;
-  drawTemplates = () => { $('tm-table').querySelector('tbody').innerHTML = tmRows.map(r => `
-    <tr${r.overridden ? ' class="overridden"' : ''}>
-      <td>${r.file ? `<a href="${esc(browseUrlOf(scan, r.file))}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(templateFile(r))}</a>${levelTag(scan, r)}`
-        : `<code title="As named in the route">${esc(r.resource)}</code> ${r.several ? `<span class="rf-note bad" title="${esc(r.several.map(plainPath).join(', '))}">${r.several.length} files of this name, in other folders</span>`
-          : `<span class="rf-note bad">${complete ? 'not in the repository' : 'not found (the file list is incomplete)'}</span>`}`}</td>
-      <td>${r.file ? fileCountryTag(r.file) || regionalTag('No country in the file name or its folders') : '<span class="none">—</span>'}</td>
-      <td>${r.versions && r.versions.length ? versionHtml(r.versions, v => `<a href="${esc(browseUrlOf(scan, r.file))}${mark}${v.line}" target="_blank" rel="noopener" title="serviceVersionNumber, line ${v.line}">`)
-        : `<span class="none" title="${r.versions ? 'No serviceVersionNumber in this file' : r.file ? 'Not read' : 'Template not found'}">${r.versions || !r.file ? '—' : '?'}</span>`}</td>
-      <td>${r.uses.map(useHtml).join('<br>') || '<span class="none">—</span>'}</td>
-      <td>${r.file ? `<code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code>` : '<span class="none">—</span>'}</td>
-    </tr>`).join(''); };
-  drawTemplates();
-  $('tm-table').hidden = $('tm-copy').hidden = !tmRows.length;
-  const own = rows.filter(r => !r.level);
-  const used = own.filter(r => r.uses.length).length;
-  const versioned = own.filter(r => r.versions && r.versions.length).length;
-  $('tm-state').textContent = `${own.length} template${own.length === 1 ? '' : 's'}, ${used} used by a route, ${versioned} with a service version${baseCount(scan, rows)}`;
-  $('tm-state').className = 'state' + (rows.length && !missing.size ? ' ok' : '');
-  const text = [
-    !listed ? `No .vm or .ftl file is under a folder named ${quoteNames(folder)} here. Change the folder names (separate them with commas) and click Map templates.` : '',
-    missing.size ? `${missing.size} template${missing.size === 1 ? '' : 's'} named in a route ${missing.size === 1 ? 'was' : 'were'} not found.` : '',
-    dynamic ? `${dynamic} template call${dynamic === 1 ? ' has' : 's have'} a name filled in when the application runs (\${…} or {{…}}), so not matched.` : '',
-    own.length > used ? 'A template without a route can still be used by Java code, by a route that is not in the Routes list, or by another template.' : '',
-    listNote.incomplete(toRead, toRead, stopped),
     listNote.failed(failed),
   ].filter(Boolean).join(' ');
-  $('tm-note').textContent = text;
-  $('tm-note').hidden = !text;
+  drawBeanTable(scan, filesRead);
+  bmDone = true;
 }
-
-const tmTable = () => [['Template file', 'Country', 'Service version', 'Used by route', 'Route file', 'Line', 'File path', 'Repository'],
-    ...tmRows.flatMap(r => (r.uses.length ? r.uses : [null]).map(u => [r.file ? templateFile(r) : `${r.resource} (not found)`, r.file ? fileCountries(r.file).join(', ') || (countryCodes().size ? 'Regional' : '') : '', (r.versions || []).map(v => v.value + (v.from ? ` (${v.from})` : '')).join(', ').replace(/\s+/g, ' '), u ? u.id : '', u ? plainPath(u.file) : '', u ? u.line : '',
-      plainPath(r.file).split('/').slice(0, -1).join('/'), r.file ? levelText(repoScan, r) : '']))];
-$('tm-copy').addEventListener('click', async () => {
-  const text = tsv(tmTable());
-  try {
-    await navigator.clipboard.writeText(text);
-    setRepoStatus(`${tmRows.length} templates copied (tab-separated, pastes into Excel).`);
-  } catch {
-    setRepoStatus('Clipboard not available in this browser.', true);
-  }
-});
-
-function drawRouteTable(scan) {
-  const cloud = Loc.isCloud(scan.cfg);
-  $('rm-table').querySelector('tbody').innerHTML = rmRows.map(r => `
-    <tr${r.overridden ? ' class="overridden"' : ''}>
-      <td><code>${esc(r.id) || '<span class="none">(no id)</span>'}</code>${levelTag(scan, r)}</td>
-      <td>${r.froms.map(u => `<code>${esc(u)}</code>${r.dups.includes(u) ? ' <span class="pill dup" title="Another route has the same From URI">duplicate</span>' : ''}`).join('<br>') || '<span class="none">(no from)</span>'}</td>
-      <td>${fileCountryTag(r.file) || regionalTag('No country in the file name')}</td>
-      <td><a href="${esc(r.browse)}${cloud ? '#lines-' : '#'}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(r.file.split('/').pop())}:${r.line}</a></td>
-      <td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>
-    </tr>`).join('');
-  $('rm-table').hidden = !rmRows.length;
-  $('rm-copy').hidden = !rmRows.length;
-}
-
-// ---- Repository tab: Bean Id -> class (and its Java file) in the same XML files as Routes ----
 
 let bmRows = [];
 
@@ -2414,6 +2203,7 @@ function drawBeanTable(scan, filesRead = bmFilesRead) {
     elsewhere ? `${elsewhere} Java file${elsewhere === 1 ? ' is' : 's are'} in another module than the XML file (marked).` : '',
     missing ? `${missing} class${missing === 1 ? ' has' : 'es have'} no Java file anywhere in this repository${scan.parents.length ? ' or its base' : ''} (a library class, or another repository).` : '',
     dups ? `${dups} bean id${dups === 1 ? ' is' : 's are'} defined more than once (marked).` : '',
+    bmExtra,
   ].filter(Boolean).join(' ');
   $('bm-note').textContent = text;
   $('bm-note').className = 'note';
@@ -2427,17 +2217,6 @@ $('bm-copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(text);
     setRepoStatus(`${bmRows.length} beans copied (tab-separated, pastes into Excel).`);
-  } catch {
-    setRepoStatus('Clipboard not available in this browser.', true);
-  }
-});
-
-const rmTable = () => [['Route Id', 'From URI', 'Country', 'File', 'Line', 'File path', 'Repository'], ...rmRows.map(r => [r.id, r.froms.join(', '), fileCountries(r.file).join(', ') || (countryCodes().size ? 'Regional' : ''), r.file.split('/').pop(), r.line, plainPath(r.file).split('/').slice(0, -1).join('/'), levelText(repoScan, r)])];
-$('rm-copy').addEventListener('click', async () => {
-  const text = tsv(rmTable());
-  try {
-    await navigator.clipboard.writeText(text);
-    setRepoStatus(`${rmRows.length} routes copied (tab-separated, pastes into Excel).`);
   } catch {
     setRepoStatus('Clipboard not available in this browser.', true);
   }
@@ -2473,10 +2252,9 @@ const LAYER_NATURES = { processing: ['Processing', 'Service', 'Processor'], serv
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['API'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
-  { key: 'rm', label: 'Routes', box: 'rm-folder', folders: RM_FOLDERS, ext: '.xml', natures: ['Route', 'Spring beans'], map: () => mapRoutes() },
+  { key: 'bm', label: 'Bean', box: 'bm-folder', folders: BM_FOLDERS, ext: '.xml', natures: ['Spring beans', 'Route'], map: () => mapBeans() },
   { key: 'pm', label: 'Processor', box: 'pm-folder', folders: 'processor, processors', ext: '.java', natures: ['Processor', 'Util'], map: () => processorList.map() },
   { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Util', 'Processor'], map: () => utilList.map() },
-  { key: 'tm', label: 'Template', box: 'tm-folder', folders: TM_FOLDERS, ext: TM_FILES, natures: ['Template'], map: () => mapTemplates() },
   ...layerLists.map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
 ];
 // The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
@@ -2610,7 +2388,7 @@ $('repo-tree').addEventListener('click', e => {
   drawRepoTree();
 });
 // The folder boxes change which lists pick a file.
-for (const id of ['af-folder', 'cf-folder', 'rm-folder', 'pm-folder', 'um-folder', 'tm-folder']) $(id).addEventListener('input', () => { if (repoScan && !$('repo-result').hidden) drawRepoTree(); });
+for (const id of ['af-folder', 'cf-folder', 'bm-folder', 'pm-folder', 'um-folder']) $(id).addEventListener('input', () => { if (repoScan && !$('repo-result').hidden) drawRepoTree(); });
 
 // The files as a table (header first), with their nature: Copy (those shown) and Export (all).
 function folderTable(paths) {
@@ -2640,33 +2418,6 @@ $('repo-filter').addEventListener('input', () => {
   repoFilterTimer = setTimeout(() => { if (repoScan) drawRepoTree(); }, 150);
 });
 
-// The route files of Endpoint methods, from the Routes indexes: the routes whose <from uri> has
-// _methodName as a whole name, or is direct:methodName (as the Route matching does): in the Endpoint's repository and its family
-// (without the routes of a base that are overridden), else in the first other one that has any.
-// The files for the API's country come first, then the regional ones (Country.pickFiles); left: those for other countries,
-// for the Reference Files.
-// Returns { project, repo, files: [{ file, ids, project, repo }], elsewhere, left: [the same], others } or { none: 'index' | 'match' }.
-function routeFilesFor(methodNames, project, repo) {
-  const indexes = rmIndexes($('conn-url').value);
-  if (!indexes.length) return { none: 'index' };
-  const names = [...new Set(methodNames.filter(Boolean))];
-  if (!names.length) return { none: 'match' };
-  const isFor = Java.routeUriTest(names);
-  const hits = indexes.flatMap(ix => ix.rows.filter(r => Camel.fromUris(r).some(isFor)).map(r => ({ ...r, project: ix.project, repo: ix.repo })));
-  if (!hits.length) return { none: 'match' };
-  const family = familyFor({ project, repo });
-  for (const h of hits) h.level = levelIn(family, h);
-  const same = hits.filter(h => h.level < family.length);
-  const found = same.length ? Family.markOverrides(same, h => routeKeysOf(h, h.file)).filter(h => !h.overridden) : hits.filter(h => Family.sameRepo(h, hits[0]));
-  const { use, left, others } = Country.pickFiles(found, h => h.file, apiCode($('api').value), countryCodes());
-  const asFiles = list => filesOf(list.map(h => ({ ...h, what: h.id || h.from })));
-  const files = asFiles(use);
-  const home = files[0];
-  const rank = f => Country.fileRank(f.file, apiCode($('api').value), countryCodes());
-  files.sort((a, b) => rank(a) - rank(b));
-  return { project: home.project, repo: home.repo, files, routes: use, elsewhere: hits.length - (same.length || found.length), left: asFiles(left), others };
-}
-
 // The files of some rows ({ file, project, repo, level, what }), each once with what it is for in ids: those of
 // the extending repository first.
 function filesOf(rows) {
@@ -2678,9 +2429,6 @@ function filesOf(rows) {
   }
   return [...byFile.values()].sort((a, b) => a.level - b.level || a.file.localeCompare(b.file, undefined, { numeric: true }));
 }
-
-// Reference Files with those of other countries after them, each once.
-const withOthers = (files, left) => [...files, ...left.filter(l => !files.some(f => f.file === l.file && Family.sameRepo(f, l)))];
 
 // For messages: the files with what they are for, and their repository when it is not `home`.
 const fileNames = (files, home) => files.map(f => `<code>${esc(f.file.split('/').pop())}</code>${fileCountries(f.file).length ? ` ${fileCountryTag(f.file, apiCode($('api').value))}` : ''} (${f.ids.map(esc).join(', ')}${Family.sameRepo(f, home) ? '' : `; in ${esc(f.repo)}`})`).join(', ');
@@ -2696,36 +2444,13 @@ function setFileRow(box, row, { file, project, repo }, ext) {
   row.from = box.$('project').value.trim() === project && box.$('repo').value.trim() === repo ? null : { project, repo };
 }
 
-// The Route box with one Endpoint File row per file (rows added or removed to fit); with refFiles,
-// one Reference File row per file the same way (else the Reference Files stay as they are).
-function fillRouteBox(project, repo, files, refFiles = null) {
-  const box = parts.find(p => p.key === 'route');
-  box.$('project').value = project;
-  box.$('repo').value = repo;
-  setXmlRows(box, 'route', files);
-  if (refFiles) setXmlRows(box, 'routeRef', refFiles);
-  box.refresh();
-  rememberFilled(box, box.files.filter(f => f.key === 'route' || refFiles));
-}
-
-function setXmlRows(box, key, files) {
-  let rows = box.files.filter(f => f.key === key);
-  while (rows.length < files.length) { box.addFile(key, true); rows = box.files.filter(f => f.key === key); }
-  while (rows.length > Math.max(1, files.length)) { box.removeFile(rows[rows.length - 1], true); rows = box.files.filter(f => f.key === key); }
-  if (!files.length) { rows[0].name.value = ''; return; }
-  rows.forEach((f, i) => setFileRow(box, f, files[i], '.xml'));
-}
-
 // The fixed values that route files give an exchange property, for a <toD uri="direct:${exchangeProperty[X]}"/> whose own
-// file has none: those in the pulled files (pulled: [{ name, value, lines, file, project, repo }]) and the Routes indexes of the
-// family. As for route files, those of the country's files and the regional ones; for other countries only without any of these.
+// file has none: those in the pulled files (pulled: [{ name, value, lines, file, project, repo }]). As for route files, those
+// of the country's files and the regional ones; for other countries only without any of these.
 // { calls: [{ value, places: [{ file, lines, project, repo }] }], wide: true, left: number of values for other countries only,
-// foreign: calls are of other countries, noValues: an index was made before values were recorded, noIndex: there is none }.
+// foreign: calls are of other countries }.
 function propertyValuesFor(name, country, family, pulled) {
-  const ixs = family.flatMap(r => rmIndexes($('conn-url').value).filter(x => Family.sameRepo(x, r)));
-  const uid = r => `${Family.nameOf(r)}/${r.file}`;
-  const have = new Set(pulled.map(uid));
-  const all = [...pulled, ...ixs.flatMap(ix => (ix.values || []).map(v => ({ ...v, project: ix.project, repo: ix.repo }))).filter(v => !have.has(uid(v)))].filter(v => v.name === name);
+  const all = pulled.filter(v => v.name === name);
   const { use, left, others } = Country.pickFiles(all, v => v.file, country, countryCodes());
   const calls = [];
   for (const { value, lines, file, project, repo } of use) {
@@ -2733,24 +2458,19 @@ function propertyValuesFor(name, country, family, pulled) {
     if (!c) calls.push(c = { value, places: [] });
     c.places.push({ file, lines, project, repo });
   }
-  return { calls, wide: true, left: new Set(left.map(v => v.value).filter(v => !calls.some(c => c.value === v))).size, foreign: others, noValues: ixs.some(ix => !ix.values), noIndex: !ixs.length };
+  return { calls, wide: true, left: new Set(left.map(v => v.value).filter(v => !calls.some(c => c.value === v))).size, foreign: others };
 }
 
-// The route files the found routes lead to: their direct:/seda:/vm: calls followed through the
-// Routes index of that repository, then those of its bases (by <from uri>, else route id, as the Route flow
-// does), and on from the routes reached. Files already pulled or among the Endpoint Files are left out.
-// Returns { files: [{ file, ids, project, repo }], missing: [names], old: true when the index has no calls yet,
-// noIndex: the repositories of the family without a Routes index, noValues: as in propertyValuesFor }.
+// The files the found routes need: their direct:/seda:/vm: calls followed through the routes of the pulled files
+// (by <from uri>, else route id, as the Route flow does), and the XML files defining the beans the routes reached use,
+// from the Beans index. Files already pulled are left out.
+// Returns { files: [{ file, ids, project, repo }], missing: [names of calls with no route in the pulled files] }.
 // have: [{ file, project, repo }], those files. pulledRows: routes of files already pulled ({ id, from,
-// calls, line, file, project, repo }), looked up first in their repository; pulledValues: see propertyValuesFor.
+// calls, line, file, project, repo }); pulledValues: see propertyValuesFor.
 function referenceFilesFor(startRoutes, project, repo, have, pulledRows = [], pulledValues = []) {
   const family = familyFor({ project, repo });
   const ofFamily = indexes => family.flatMap(r => indexes.filter(x => Family.sameRepo(x, r)));
-  const ixs = ofFamily(rmIndexes($('conn-url').value));
-  const indexRows = ixs.flatMap(ix => ix.rows.map(r => ({ ...r, project: ix.project, repo: ix.repo })));
-  const old = indexRows.some(r => !Array.isArray(r.calls) || !Array.isArray(r.beans));
-  if (old && !pulledRows.length) return { old: true, files: [], missing: [], noIndex: [] };
-  const all = [...pulledRows, ...indexRows].map(r => ({ ...r, level: levelIn(family, r) })).sort((a, b) => a.level - b.level);
+  const all = [...pulledRows].map(r => ({ ...r, level: levelIn(family, r) })).sort((a, b) => a.level - b.level);
   const uid = r => `${Family.nameOf(r)}/${r.file}`;
   const byFrom = new Map();
   const byId = new Map();
@@ -2769,7 +2489,6 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = [], pu
   const reached = [];
   const visited = [];
   const missing = [];
-  let noValues = false;
   while (queue.length && seen.size < 1000) {
     const { r, country } = queue.shift();
     const key = `${country} ${uid(r)}:${r.line}`;
@@ -2781,7 +2500,6 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = [], pu
       const property = Camel.propertyIn(name);
       if (!property) return [name];
       const found = propertyValuesFor(property, country, family, pulledValues);
-      if (found.noValues) noValues = true;
       if (!found.calls.length) return [name];
       return found.calls.map(c => Camel.withValue(name, c.value)).map(n => Camel.internalName(n) || (/^[a-z-]+:/i.test(n) ? '' : n)).filter(Boolean);
     });
@@ -2812,7 +2530,7 @@ function referenceFilesFor(startRoutes, project, repo, have, pulledRows = [], pu
     }
   }
   for (const t of reached) rows.push({ ...t, what: t.id || t.from });
-  return { files: filesOf(rows.filter(r => !skip.has(uid(r)))), missing, old, noValues, noIndex: family.filter(r => !ixs.some(x => Family.sameRepo(x, r))) };
+  return { files: filesOf(rows.filter(r => !skip.has(uid(r)))), missing };
 }
 
 // Adds Reference File rows for files not in the Route box yet (empty rows are used first).
@@ -2845,34 +2563,32 @@ async function addCalledRouteFiles(results, apiPath, conn) {
   if (!pulled.some(r => r.key === 'route') || !endpoint) return null;
   const names = [...new Set(Java.traceFlows({ endpoint: endpoint.content, apiPath }).rows.map(r => r.endpoint.name))];
   if (!names.length) return null;
-  const rows = pulled.flatMap(f => Camel.parseRoutes(f.content).map(rt => ({ id: rt.id, from: rt.from, froms: Camel.fromUris(rt), calls: Camel.routeCalls(rt), fixed: Camel.propertyCalls(rt), beans: Camel.routeBeans(rt), line: rt.line, file: f.loc.path, project: f.loc.project, repo: f.loc.repo, key: f.key })));
+  const rowsOf = files => files.flatMap(f => Camel.parseRoutes(f.content).map(rt => ({ id: rt.id, from: rt.from, froms: Camel.fromUris(rt), calls: Camel.routeCalls(rt), fixed: Camel.propertyCalls(rt), beans: Camel.routeBeans(rt), line: rt.line, file: f.loc.path, project: f.loc.project, repo: f.loc.repo, key: f.key })));
   const isFor = Java.routeUriTest(names);
-  const start = Country.pickFiles(rows.filter(r => r.key === 'route' && Camel.fromUris(r).some(isFor)), r => r.file, apiCode(apiPath), countryCodes()).use;
+  const start = Country.pickFiles(rowsOf(pulled).filter(r => r.key === 'route' && Camel.fromUris(r).some(isFor)), r => r.file, apiCode(apiPath), countryCodes()).use;
   if (!start.length) return null;
   const { project, repo, ref } = pulled.find(r => r.key === 'route').loc;
-  const refs = referenceFilesFor(start, project, repo, pulled.map(f => ({ file: f.loc.path, project: f.loc.project, repo: f.loc.repo })), rows, pulledValuesOf(pulled));
-  // Those for other countries with a route for the same method, from the Routes index.
-  const same = routeFilesFor(names, project, repo);
-  const here = familyFor({ project, repo });
-  const others = (same.left || []).filter(l => here.some(x => Family.sameRepo(x, l)) && !refs.files.some(f => f.file === l.file && Family.sameRepo(f, l)) &&
-    !pulled.some(f => f.loc.path === l.file && Family.sameRepo(f.loc, l)));
-  const missing = refs.missing.length ? ` Not found in the pulled files or the Routes index: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}.` : '';
-  if (!refs.files.length && !others.length) {
-    if (!refs.missing.length) return null;
-    const hint = refs.noIndex.length ? ` Scan ${refs.noIndex.map(r => esc(Family.nameOf(r))).join(' and ')} in the <a href="#" data-tab="repo">Repository</a> tab (Routes) to find them.`
-      : refs.old ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again (this Routes index has no route calls and beans yet).'
-      : refs.noValues ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again (this Routes index has no property values yet).' : '';
-    return { html: `Reference:${missing}${hint}`, bad: true };
+  // The files defining the beans are added and pulled; their routes can call others and use more beans, so again with them.
+  const have = [...pulled];
+  const all = [];
+  let failed = 0;
+  let refs = { files: [], missing: [] };
+  for (let round = 0; round < 5; round++) {
+    refs = referenceFilesFor(start, project, repo, have.map(f => ({ file: f.loc.path, project: f.loc.project, repo: f.loc.repo })), rowsOf(have), pulledValuesOf(have));
+    if (!refs.files.length) break;
+    addReferenceRows(refs.files);
+    const added = await Promise.all(refs.files.map(f => fetchFile({ key: 'routeRef', label: 'Reference Route', url: f.file },
+      { ...conn, project: f.project, repo: f.repo, branch: Family.sameRepo(f, { project, repo }) ? ref : '' }, conn)));
+    results.push(...added);
+    all.push(...refs.files);
+    failed += added.filter(a => a.error).length;
+    have.push(...added.filter(a => a.content != null && a.loc));
   }
-  const all = [...refs.files, ...others];
-  addReferenceRows(all);
-  const added = await Promise.all(all.map(f => fetchFile({ key: 'routeRef', label: 'Reference Route', url: f.file },
-    { ...conn, project: f.project, repo: f.repo, branch: Family.sameRepo(f, { project, repo }) ? ref : '' }, conn)));
-  results.push(...added);
-  const failed = added.filter(a => a.error).length;
+  const missing = refs.missing.length ? ` Not found in the pulled files: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}; add the route files that have them as Reference Files.` : '';
+  if (!all.length) return refs.missing.length ? { html: `Reference:${missing}`, bad: true } : null;
   return {
-    html: `Reference: ${all.length} Reference File${all.length === 1 ? '' : 's'} added from the Routes and Beans indexes and pulled${refs.files.length ? `, the route files that the routes call and the files defining the beans they use: ${fileNames(refs.files, { project, repo })}` : ''}${others.length ? `${refs.files.length ? ';' : ','} for ${apiCode(apiPath) ? 'other countries' : 'a country'}: ${fileNames(others, { project, repo })}` : ''}.${failed ? ` ${failed} could not be pulled.` : ''}${missing}`,
-    bad: failed > 0,
+    html: `Reference: ${all.length} Reference File${all.length === 1 ? '' : 's'} added from the Beans index and pulled, the files defining the beans the routes use: ${fileNames(all, { project, repo })}.${failed ? ` ${failed} could not be pulled.` : ''}${missing}`,
+    bad: failed > 0 || refs.missing.length > 0,
   };
 }
 
@@ -3050,32 +2766,6 @@ async function addFromCode(results, names, endpoint, cfgOf, conn) {
   return `APIController: ${filled.map(({ f }) => f.title).join(' and ')} filled in and pulled: ${filled.map(({ hit, at }) => `<code>${esc(hit.path.split('/').pop())}</code> (${HOW[hit.how]}${Family.sameRepo(at, home) ? '' : `; in ${esc(at.repo)}`})`).join(', ')}.${several}`;
 }
 
-const routeBoxEmpty = () => parts.find(p => p.key === 'route').files.filter(f => f.key === 'route').every(f => !f.name.value.trim());
-
-// After the Endpoint File is pulled: the route files of its methods for the API into the Route box, and a line saying what happened.
-// replace: false keeps Endpoint Files the user has filled in.
-function applyRoutes(methodNames, project, repo, replace = true) {
-  if (!replace && !routeBoxEmpty()) return '';
-  const r = routeFilesFor(methodNames, project, repo);
-  const names = [...new Set(methodNames)].flatMap(n => [`_${n}`, `direct:${n}`]).join(' or ');
-  if (r.none === 'index') return '<div class="find-route">Route: no Routes index yet. Scan the repository in the <a href="#" data-tab="repo">Repository</a> tab to fill the Route box too.</div>';
-  if (r.none) return `<div class="find-route">Route: no route in the Routes index has a From URI with <code>${esc(names)}</code>; the Route box is unchanged.</div>`;
-  // The route files the found routes call (direct:/seda:/vm:): the Reference Files.
-  const refs = referenceFilesFor(r.routes, r.project, r.repo, r.files);
-  fillRouteBox(r.project, r.repo, r.files, refs.old && !r.left.length ? null : withOthers(refs.files, r.left));
-  const fileList = files => fileNames(files, r);
-  const refLine = refs.old
-    ? 'Reference: this Routes index was made before route calls and beans were recorded; click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again to fill the Reference Files too.'
-    : refs.files.length
-      ? `Reference: ${refs.files.length} Reference File${refs.files.length === 1 ? '' : 's'} filled in, the route files these routes call and the files defining the beans they use: ${fileList(refs.files)}.`
-      : `Reference: these routes call no route, and use no bean, defined in another file${r.left.length ? '' : '; the Reference Files are cleared'}.`;
-  const leftLine = r.left.length ? ` For ${apiCode($('api').value) ? 'other countries' : 'a country'}, also as Reference File${r.left.length === 1 ? '' : 's'}: ${fileList(r.left)}.` : '';
-  const missing = refs.missing.length ? ` Not in the Routes index: ${refs.missing.map(n => `<code>${esc(n)}</code>`).join(', ')}.${refs.noValues ? ' Click Map routes in the <a href="#" data-tab="repo">Repository</a> tab again: this Routes index has no property values yet.' : ''}` : '';
-  return `<div class="find-route">Route: ${r.files.length} Endpoint File${r.files.length === 1 ? '' : 's'} filled in the Route box (${esc(r.project)}/${esc(r.repo)}): ${fileList(r.files)}.` +
-    `${r.others ? ` <b>${esc(othersOnlyText(apiCode($('api').value)))}</b>` : ''}${r.elsewhere ? ` ${r.elsewhere} more route${r.elsewhere === 1 ? ' is' : 's are'} in other repositories.` : ''}</div>` +
-    `<div class="find-route">${refLine}${leftLine}${missing}</div>`;
-}
-
 // The message under API (what Pull added): a heading line with the gist of each
 // part, and Expand / Hide for the whole text. Hidden at first, then as the user last left it;
 // problems (bad) and choices to make (a table) always open.
@@ -3145,9 +2835,6 @@ $('form').addEventListener('submit', async e => {
     return;
   }
   clearFilled(true);
-  let said = false;  // this Pull has shown a message: what comes later is added to it
-  // An API with an Endpoint File but no Route Endpoint File: the routes of the Endpoint's methods are added once it is pulled.
-  const routesToFind = !!$('api').value.trim() && routeBoxEmpty();
   const chosen = parts.flatMap(p => p.fileUrls()).filter(c => c.part.key !== 'repoScan');
   if (!chosen.length) {
     setStatus('Fill in the Endpoint File.', true);
@@ -3200,27 +2887,14 @@ $('form').addEventListener('submit', async e => {
     const results = (await Promise.all(chosen.map(c => expand(c, c.part.cfg(conn))))).flat();
     const apiPath = $('api').value.trim();
 
-    // No Route Endpoint File: the API's methods in the pulled Endpoint File, then their route files from the Routes index.
-    const endpointFile = results.find(r => r.key === 'endpoint' && r.content != null && r.loc);
-    if (routesToFind && endpointFile) {
-      const names = [...new Set(Java.traceFlows({ endpoint: endpointFile.content, apiPath }).rows.map(r => r.endpoint.name))];
-      const routes = names.length ? applyRoutes(names, endpointFile.loc.project, endpointFile.loc.repo) : '';
-      if (routes) {
-        showFindResult(routes);
-        said = true;
-        const more = parts.find(p => p.key === 'route').fileUrls();
-        results.push(...(await Promise.all(more.map(c => expand(c, c.part.cfg(conn))))).flat());
-      }
-    }
-
     // Reference Files from the pulled Endpoint Files: the routes of the API's Endpoint method(s)
-    // (from "…_method" or "direct:method"), their direct:/seda:/vm: calls followed through the pulled files and the
-    // Routes index; each route file reached that is not pulled yet is added as a Reference File and pulled.
+    // (from "…_method" or "direct:method"), their direct:/seda:/vm: calls followed through the pulled files, and the
+    // XML files defining the beans they use (Beans index), added as Reference Files and pulled.
     const refNote = await addCalledRouteFiles(results, apiPath, conn);
     setStatus('Looking for the API and Controller files…');
     const ctlNote = await addApiController(results, apiPath, conn);
     const notes = [refNote && refNote.html, ctlNote].filter(Boolean).map(h => `<div class="find-route">${h}</div>`).join('');
-    if (notes) showFindResult((said ? $('find-ep-result').querySelector('.find-body').innerHTML : '') + notes, !!(refNote && refNote.bad));
+    if (notes) showFindResult(notes, !!(refNote && refNote.bad));
 
     // Second round: the Command classes named by the Controller methods' @CommandHandler or @MultipartHandler. Each is
     // looked for as the file in the Command box, the file in the Controller list, in the Controller's project and
@@ -3381,10 +3055,6 @@ function render(results, apiPath, handlers = {}) {
   // With an API for a country, its files before those for every country, and those for others last.
   const inCountry = f => Country.fileRank(f.loc ? f.loc.path : '', apiCode(apiPath), countryCodes());
   const inOrder = [...allOk].sort((a, b) => inCountry(a.f) - inCountry(b.f) || levelIn(view.family, a.f.loc) - levelIn(view.family, b.f.loc));
-  view.baseRoutes = new Map();  // what the bases' routes define -> the base
-  for (const b of view.family.slice(1).reverse()) {
-    for (const ix of rmIndexes($('conn-url').value).filter(x => Family.sameRepo(x, b))) for (const r of ix.rows) for (const k of routeKeysOf(r, r.file)) view.baseRoutes.set(k, b.repo);
-  }
   // For the Route flow: every <route> of every Route file, and the methods a bean step can lead to.
   view.camel = inOrder.flatMap(({ f, i }) => Camel.parseRoutes(f.content).map(route => ({ route, file: i, ref: f.key === 'routeRef' })));
   // Spring <bean id class> definitions in any Route or Reference File: bean names -> classes, whose
@@ -3681,6 +3351,17 @@ async function loadTemplate(t, loc) {
   drawRouteFlow();
   if (view.panes.template) drawPane('template');
 }
+// The serviceVersionNumber values of a template ([{ value, line, from }], see shared/template.js) as HTML;
+// link(v): the opening tag of a link to its line, or ''.
+const VERSION_FROM = {
+  variable: 'Set in a variable of the template',
+  default: 'The fallback in the template: the application can fill in another one',
+  'run time': 'An expression: the value is only known when the application runs',
+};
+const versionHtml = (versions, link = () => '') => versions.map(v => {
+  const a = link(v);
+  return `${a}<code>${esc(v.value) || '(empty)'}</code>${a ? '</a>' : ''}${v.from ? ` <span class="rf-tag" title="${VERSION_FROM[v.from]}">${v.from}</span>` : ''}`;
+}).join(', ');
 const templateTags = t => `${repoTag(t.file && t.file.loc)}${t.via === 'repo' ? ' <span class="rf-tag" title="In another module than the Route file">other module</span>' : t.via === 'name' ? ' <span class="rf-tag" title="Only the file name fits, the folder differs: check it is the right file">by name</span>' : ''}${t.versions && t.versions.length ? ` <span class="tpl-version" title="serviceVersionNumber in the template">service version ${versionHtml(t.versions)}</span>` : ''}`;
 
 // The line of a Processor's class declaration (1 if not found).
@@ -3702,13 +3383,8 @@ function releaseTag(x) {
 function repoTag(loc) {
   return loc && view.family.slice(1).some(r => Family.sameRepo(r, loc)) ? ` <span class="rf-tag base" title="In the base repository ${esc(Family.nameOf(loc))}">${esc(loc.repo)}</span>` : '';
 }
-// For a route { id, from, file }: the base it comes from, or the base whose route it replaces.
-function routeRepoTag(r) {
-  const loc = view.routeFiles[r.file].loc;
-  if (!loc || !Family.sameRepo(loc, view.family[0])) return repoTag(loc);
-  const base = routeKeysOf(r, loc.path).map(k => view.baseRoutes.get(k)).find(Boolean);
-  return base ? ` <span class="rf-tag" title="${esc(base)} has this route too: this one is used instead">overrides ${esc(base)}</span>` : '';
-}
+// For a route { id, from, file }: the base it comes from.
+const routeRepoTag = r => repoTag(view.routeFiles[r.file].loc);
 
 // The Route flow of the selected row: each of its routes step by step, with direct:/seda:/vm: calls
 // followed into the routes they start (in any pulled Route file), and bean calls linked to methods.
@@ -3827,11 +3503,10 @@ function drawRouteFlow() {
     const name = `<code>${esc(p.name)}</code>`;
     const other = p.others.length ? ` <span class="rf-note">${p.calls.length ? 'also ' : ''}set when the application runs: ${p.others.map(o => `${esc(o.text) || '(empty)'} ${at(s.file, o.line)}`).join(', ')}</span>` : '';
     if (!p.calls.length) {
-      const hint = p.noIndex ? '; scan the repository in the Repository tab (Routes) to search its other files' : p.noValues ? '; click Map routes in the Repository tab again to search its other files' : ', nor in those of the Routes list';
-      return ` <span class="rf-note bad">no &lt;setProperty name="${esc(p.name)}"&gt; with a fixed value in this file${hint}</span>${other}`;
+      return ` <span class="rf-note bad">no &lt;setProperty name="${esc(p.name)}"&gt; with a fixed value in this file, nor in the other pulled route files</span>${other}`;
     }
     // From other files: a link to the pulled one, else to Bitbucket.
-    const wide = p.wide ? ` <span class="rf-note">not given a fixed value in this file; ${p.calls.length === 1 ? 'this value is' : `these ${p.calls.length} values are`} from other route files of the repository${p.foreign ? ', all for other countries' : ''}${p.left ? ` (${p.left} more for other countries only)` : ''}</span>` : '';
+    const wide = p.wide ? ` <span class="rf-note">not given a fixed value in this file; ${p.calls.length === 1 ? 'this value is' : `these ${p.calls.length} values are`} from other pulled route files${p.foreign ? ', all for other countries' : ''}${p.left ? ` (${p.left} more for other countries only)` : ''}</span>` : '';
     const placeHtml = x => {
       const k = view.routeFiles.findIndex(f => f.loc && f.loc.path === x.file && Family.sameRepo(f.loc, x));
       if (k >= 0) return x.lines.map(l => at(k, l)).join(', ');
