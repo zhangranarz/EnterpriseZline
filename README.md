@@ -90,6 +90,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 |---|---|
 | Test | under `src/test`, or ending in `Test`, `Tests`, `IT` |
 | Runner, Boot | ending in `Runner`, `BootApplication` |
+| DAOImpl, DAO (under `dao`) | under a folder `dao`, at any depth: ending in `DAOImpl`; then **DAO** for a name with `DAO` anywhere in it (`TranDAOBase.java`), before the endings below |
 | Controller, Api, Validator, Config, Resolver | ending in `Controller`, `Api`, `Validator`, `Config`, `Resolver` |
 | DAOImpl, DAO, Mapper | ending in `DAOImpl`, `DAO`, `Mapper` |
 | Model[Request] | ending in `RequestDetail` (checked before `Detail`) or `Request` |
@@ -98,6 +99,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
 | Utils, Publisher, Generator, Processor | ending in `Utils`, `Publisher`, `Generator`, `Processor` |
 | Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
+| DAO | any other `.java` file under a folder `dao`, at any depth: `dao/TranHelper.java` |
 | *Folder*[NA] | any other `.java` file: the name of the folder it is in, first letter upper case, the rest lower case, and `[NA]`: `data/mapper/X.java` is Mapper[NA], `service/impl/Helper.java` Impl[NA], `api/v1/X.java` V1[NA] |
 | Others | every other file: not `.java` (`.xml`, `.yml`, `pom.xml`, …), or a `.java` file in no folder |
 

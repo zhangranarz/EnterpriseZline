@@ -11,6 +11,9 @@ const DEFAULT = [
   'Test=src/test/*, *Test.java, *Tests.java, *IT.java',
   'Runner=*Runner.java',
   'Boot=*BootApplication.java',
+  '# Under a folder dao (any depth): DAOImpl by its ending, then DAO for a name with DAO anywhere in it (TranDAOBase.java)',
+  'DAOImpl=dao/**/*DAOImpl.java',
+  'DAO=dao/**/*DAO*.java',
   '# By the end of the file name, in any folder (RequestDetail before Detail, ServiceImpl before Service)',
   'Controller=*Controller.java',
   'Api=*Api.java',
@@ -41,6 +44,8 @@ const DEFAULT = [
   'Model[Response]=*Response.java',
   '# Any other .java file under a folder vo (any depth): Model[VO]',
   'Model[VO]=vo/**/*.java',
+  '# Any other .java file under a folder dao (any depth): DAO',
+  'DAO=dao/**/*.java',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA])',
   '{Folder}[NA]=*.java',
 ].join('\n');
