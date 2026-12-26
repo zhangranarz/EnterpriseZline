@@ -457,7 +457,7 @@ test('demo files give the results listed in samples/README.md', () => {
   const list = toEntries(readCsv(sample('demo-list.csv'))).entries;
   assert.deepStrictEqual(list.map(e => `${e.baseUrl} ${e.project}/${e.repo}`),
     ['http://127.0.0.1:5199 DEMO/ecomm-services', 'http://127.0.0.1:5199 DEMO/enterprise-services', 'http://127.0.0.1:5199 DEMO/banking-api',
-      'http://127.0.0.1:5199 DEMO/spl-core', 'http://127.0.0.1:5199 DEMO/spl-payments']);
+      'http://127.0.0.1:5199 DEMO/spl-core', 'http://127.0.0.1:5199 DEMO/spl-payments', 'http://127.0.0.1:5199 DEMO/enterprise-app']);
 });
 
 test('mock Bitbucket serves the demo files through server.py', { skip: !python && 'Python 3.7+ not available' }, async () => {
@@ -2280,4 +2280,62 @@ test('offline copy: one repository as a workbook, loaded back', async () => {
   assert.equal(r.texts.get('A.java'), 'class A {}\n');
   assert.deepEqual(r.lists.ep.rows, [{ path: '/x' }]);
   assert.throws(() => Off.fromSheets([{ name: 'Sheet1', rows: [] }]), /not an EnterpriseZline export/);
+});
+
+test('layers: a class, its members and what it uses, read without compiling it', () => {
+  const Layers = require('../public/shared/layers');
+  const src = `package com.demo.service;
+/** a { in a comment */
+@Service
+public class OrderService extends Base<String> implements OrderApi, Serializable {
+  private static final String NAME = "a{b}";
+  @Autowired private PaymentClient paymentClient;
+  private final OrderDao orderDao;
+  private List<String> xs = new ArrayList<>() {{ add("}"); }};
+  public OrderService(OrderDao orderDao, Mapper m) { this.orderDao = orderDao; }
+  @Transactional
+  public Order place(@RequestBody OrderRequest req, String id) { if (a) { b(); } return null; }
+  private void helper() {}
+  enum Inner { A, B }
+}`;
+  const c = Layers.javaClass(src);
+  assert.equal(c.name, 'OrderService');
+  assert.equal(c.pkg, 'com.demo.service');
+  assert.deepEqual(c.annotations.map(a => a.name), ['Service']);
+  assert.deepEqual(c.extends, ['Base<String>']);
+  assert.deepEqual(c.implements, ['OrderApi', 'Serializable']);
+  assert.deepEqual(c.fields.map(f => f.name), ['NAME', 'paymentClient', 'orderDao', 'xs']);
+  assert.deepEqual(c.methods.map(m => `${m.name}@${m.line}`), ['place@11', 'helper@12']);
+  assert.deepEqual(c.methods[0].params.map(p => `${p.type} ${p.name}`), ['OrderRequest req', 'String id']);
+  assert.equal(c.ctors.length, 1);
+  assert.deepEqual(c.uses, ['PaymentClient', 'OrderDao', 'Mapper']);
+  assert.deepEqual(Layers.constantsOf(c).map(x => `${x.name}=${x.value}`), ['NAME="a{b}"']);
+});
+
+test('layers: constants, mapper XML, outbound calls and configuration of the demo repository', () => {
+  const Layers = require('../public/shared/layers');
+  const app = p => sample('enterprise-app/src/main/' + p);
+  const J = 'java/com/example/app/';
+  assert.deepEqual(Layers.constantsOf(Layers.javaClass(app(J + 'constants/OrderStatus.java'))).map(x => `${x.name}=${x.value}`), ['NEW="N"', 'PAID="P"', 'CANCELLED="C"']);
+  assert.deepEqual(Layers.constantsOf(Layers.javaClass(app(J + 'constants/OrderConstants.java'))).map(x => x.name), ['CHANNEL_WEB', 'MAX_ITEMS']);
+  assert.deepEqual(Layers.constantsOf(Layers.javaClass('public interface Codes { String OK = "00"; int MAX = 5; }')).map(x => x.name), ['OK', 'MAX']);
+  const xml = Layers.mapperXml(app('resources/mapper/OrderDao.xml'));
+  assert.equal(xml.namespace, 'com.example.app.dao.OrderDao');
+  assert.deepEqual(xml.statements.map(s => `${s.kind} ${s.id}@${s.line} ${s.tables}`), ['insert insertOrder@5 ORDERS', 'select findWithLines@8 ORDERS,ORDER_LINES']);
+  assert.equal(Layers.mapperXml('<beans/>'), null);
+  assert.deepEqual(Layers.annotatedSql(Layers.javaClass(app(J + 'dao/OrderDao.java'))).map(s => `${s.id} ${s.tables}`), ['findById ORDERS']);
+  const pay = app(J + 'integration/PaymentClient.java');
+  const h = Layers.httpCalls(pay);
+  assert.deepEqual(h.calls.map(x => x.text), ['restTemplate.postForObject(…)', 'restTemplate.delete(…)']);
+  assert.deepEqual(h.urls.map(x => x.text), ['/payments', '/payments/{id}']);
+  assert.deepEqual(h.keys.map(x => x.text), ['payment.base-url']);
+  assert.deepEqual(Layers.httpCalls(app(J + 'integration/StockGateway.java')).calls.map(x => x.text), ['GET /stock/{sku} → level()', 'POST /stock/reserve → reserve()']);
+  const cfgText = app(J + 'config/AppConfig.java');
+  const cfg = Layers.configOf(Layers.javaClass(cfgText), cfgText);
+  assert.deepEqual(cfg.beans.map(b => `${b.name}:${b.type}`), ['restTemplate:RestTemplate', 'orderExecutor:Executor']);
+  assert.deepEqual(cfg.keys.map(k => k.text), ['app.orders.*', 'payment.timeout', 'orders.threads']);
+  const rec = Layers.javaClass(app(J + 'model/PaymentRequest.java'));
+  assert.equal(rec.kind, 'record');
+  assert.deepEqual(rec.fields.map(f => f.name), ['orderId', 'amount', 'currency']);
+  assert.deepEqual(Layers.sqlTables('select a.x from A a, B b where 1 = 1'), ['A', 'B']);
 });

@@ -203,6 +203,7 @@
           <button type="button" class="subtab" role="tab" id="sub-endpoints" data-sub="endpoints" aria-controls="eps-result" aria-selected="false" tabindex="-1">Endpoints <span class="subtab-count" id="sub-endpoints-count" title="Mappings in the Endpoint files"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-routes" data-sub="routes" aria-controls="rm-result" aria-selected="false" tabindex="-1">Routes <span class="subtab-count" id="sub-routes-count"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-beans" data-sub="beans" aria-controls="bm-result" aria-selected="false" tabindex="-1">Components <span class="subtab-count" id="sub-beans-count" title="Beans in the XML files"></span></button>
+          <button type="button" class="subtab" role="tab" id="sub-layers" data-sub="layers" aria-controls="ly-result" aria-selected="false" tabindex="-1">Layers <span class="subtab-count" id="sub-layers-count" title="Rows in all the layer lists"></span></button>
           <button type="button" class="subtab" role="tab" id="sub-templates" data-sub="templates" aria-controls="tm-result" aria-selected="false" tabindex="-1">Template <span class="subtab-count" id="sub-templates-count"></span></button>
         </div>
       <section id="repo-result" class="card repo-sub" data-sub="folders" role="tabpanel" aria-labelledby="sub-folders">
@@ -293,6 +294,12 @@
             <tbody></tbody>
           </table>
         </div>
+      </section>
+      <section id="ly-result" class="card repo-sub" data-sub="layers" role="tabpanel" aria-labelledby="sub-layers" hidden>
+        <!-- One list per usual Enterprise folder (processing, service, dao, integration, config, constants, model), made by app.js -->
+        <span id="ly-state" class="state" hidden></span>
+        <div id="ly-subtabs" class="subtabs subsubtabs bm-subtabs" role="tablist" aria-label="Layers"></div>
+        <div id="ly-panels"></div>
       </section>
       <section id="tm-result" class="card repo-sub" data-sub="templates" role="tabpanel" aria-labelledby="sub-templates">
         <div class="card-title rf-title">Template <span id="tm-state" class="state"></span>
@@ -513,6 +520,7 @@
   <script src="shared/template.js"></script>
   <script src="shared/excel.js"></script>
   <script src="shared/java.js"></script>
+  <script src="shared/layers.js"></script>
   <script src="shared/logic.js"></script>
   <script src="shared/mappings.js"></script>
   <script src="shared/camel.js"></script>

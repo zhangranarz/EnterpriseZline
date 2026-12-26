@@ -354,3 +354,8 @@ pre { margin: 0; overflow: auto; max-height: 75vh; background: var(--code-bg); f
 #pulled-status { margin: 0 0 8px; }
 #repo-none { margin: 0; }
 #repo-pulled-tab .pulled { margin-top: 0; }
+
+/* Repository › Results › Layers */
+.ly-about { color: var(--muted); }
+.ly-table td { vertical-align: top; }
+.ly-table code:not(.file-path) { word-break: normal; overflow-wrap: anywhere; }

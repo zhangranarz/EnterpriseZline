@@ -15,6 +15,7 @@ const DEFAULT = [
   'API=*Api.java',
   'Service=*Service.java, *ServiceImpl.java',
   'Data access=*Dao.java, *DaoImpl.java, *Repository.java, *Mapper.xml',
+  'Integration=*Client.java, *Gateway.java, *Adapter.java, *Integration.java, integration/*.java',
   'Builder / Mapper=*Builder.java, *Converter.java, *Transformer.java, *Mapper.java',
   'Data object=*Request.java, *Response.java, *Dto.java, *Model.java, *Entity.java, *Vo.java',
   'Util=*Util.java, *Utils.java, *Helper.java',

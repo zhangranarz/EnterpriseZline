@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Demo file for EnterpriseZline; not real code. -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.app.dao.OrderDao">
+  <insert id="insertOrder">
+    INSERT INTO ORDERS (ORDER_ID, STATUS) VALUES (#{orderId}, #{status})
+  </insert>
+  <select id="findWithLines" resultType="map">
+    SELECT o.*, l.* FROM ORDERS o JOIN ORDER_LINES l ON l.ORDER_ID = o.ORDER_ID
+  </select>
+</mapper>
