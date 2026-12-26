@@ -1876,7 +1876,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.ops.map(o => o.text).join('; '), r.tables.join(', ')],
   },
   {
-    key: 'domain', label: 'Domain', group: 'components', folders: 'domain, entity, entities',
+    key: 'domain', label: 'Domain', group: 'components', folders: 'domain/entity, domain/repo, entity, entities',
     about: 'The entities and repositories (domain/entity, domain/repo): the fields of an entity, the methods of a repository',
     head: ['Class', 'Type', 'Fields / methods', 'Java file', 'File path'],
     read: info => {
@@ -2104,7 +2104,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]'], processing: ['Command'], service: ['Service'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Repo'], integration: ['Integration'], config: ['Config', 'Resolver'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]'], processing: ['Command'], service: ['Service'], dao: ['DAO', 'DAOImpl', 'Mapper'], domain: ['Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[Base]', 'Repo'], integration: ['Integration'], config: ['Config', 'Resolver'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },

@@ -1208,13 +1208,15 @@ test('File natures: by name and folders, the first rule that fits, rules the use
     'api/PaymentController.java', 'api/PaymentApi.java', 'api/PaymentHelper.java', 'api/validator/AmountValidator.java', 'api/validator/Rules.java',
     'config/WebConfig.java', 'config/TenantResolver.java', 'config/Beans.java', 'dao/OrderDao.java', 'dao/Helper.java', 'dao/impl/OrderDAOImpl.java', 'dao/impl/OrderDAO.java',
     'data/mapper/OrderMapper.java', 'data/mapper/X.java', 'data/Other.java', 'domain/entity/OrderDetail.java', 'domain/entity/OrderFeature.java', 'domain/entity/OrderGroup.java',
-    'domain/entity/OrderDetails.java', 'domain/repo/OrderRepo.java', 'domain/repo/X.java', 'integration/PayClient.java',
+    'domain/entity/OrderDetails.java', 'domain/entity/OrderBase.java', 'domain/repo/OrderRepo.java', 'domain/repo/X.java', 'domain/dao/OrderDAO.java', 'domain/dao/X.java',
+    'domain/vo/OrderVO.java', 'domain/vo/X.java', 'integration/PayClient.java', 'integration/sub/PayGateway.java',
     'model/PayRequest.java', 'model/PayRequestBody.java', 'model/PayRequestDetail.java', 'model/PayInfo.java', 'model/PayVO.java', 'model/PayDetails.java', 'model/Pay.java',
     'processing/SubmitCommand.java', 'processing/Helper.java', 'service/OrderService.java', 'service/impl/OrderServiceImpl.java',
     'utils/MoneyUtils.java', 'utils/EventPublisher.java', 'utils/X.java', 'vo/OrderVO.java', 'vo/Order.java', 'service/JobRunner.java', 'AppBootApplication.java',
   ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)), [
     'Controller', 'Api', 'Api[NA]', 'Validator', 'Validator[NA]', 'Config', 'Resolver', 'Config[NA]', 'DAO', 'DAO[NA]', 'DAOImpl', 'DAOImpl[NA]',
-    'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Repo', 'Repo[NA]', 'Integration',
+    'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Entity[Base]', 'Repo', 'Repo[NA]', 'DAO', 'DAO[NA]',
+    'Model[VO]', 'Model[NA]', 'Integration', 'Integration',
     'Model[Request]', 'Model[RequestBody]', 'Model[RequestDetail]', 'Model[Info]', 'Model[VO]', 'Model[Details]', 'Model[NA]',
     'Command', 'Command[NA]', 'Service', 'Service[NA]', 'Utils', 'Publisher', 'Utils[NA]', 'Model[VO]', 'Model[NA]', 'Runner', 'Boot',
     'Test', 'Others', 'Others']);

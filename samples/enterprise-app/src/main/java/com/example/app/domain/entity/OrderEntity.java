@@ -1,5 +1,5 @@
 // Demo file for EnterpriseZline; not real code.
-package com.example.app.domain;
+package com.example.app.domain.entity;
 
 @Entity
 @Table(name = "ORDERS")

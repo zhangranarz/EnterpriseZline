@@ -94,12 +94,12 @@ Each file has a tag with its probable **nature**, from its name and folders only
 | Controller, Api, Api[NA] | `api/*Controller.java`, `api/*Api.java`; any other `.java` under `api` |
 | Config, Resolver, Config[NA] | `config/*Config.java`, `config/*Resolver.java`; any other under `config` |
 | DAOImpl, DAOImpl[NA] | `dao/impl/*DAOImpl.java`; any other under `dao/impl` |
-| DAO, DAO[NA] | `dao/*DAO.java`; any other under `dao` |
+| DAO, DAO[NA] | `dao/*DAO.java`; any other under `dao` (also `domain/dao`: a folder name matches at any depth) |
 | Mapper, Mapper[NA] | `data/mapper/*Mapper.java`; any other under `data/mapper` |
-| Entity[Detail], Entity[Feature], Entity[Group], Entity[NA] | `domain/entity/*Detail.java`, `*Feature.java`, `*Group.java`; any other under `domain/entity` |
+| Entity[Detail], Entity[Feature], Entity[Group], Entity[Base], Entity[NA] | `domain/entity/*Detail.java`, `*Feature.java`, `*Group.java`, `*Base.java`; any other under `domain/entity` |
 | Repo, Repo[NA] | `domain/repo/*Repo.java`; any other under `domain/repo` |
 | Integration | every `.java` under `integration` |
-| Model[Request], Model[RequestBody], Model[RequestDetail], Model[Info], Model[VO], Model[Details], Model[NA] | under `model`: `*Request.java`, `*RequestBody.java`, `*RequestDetail.java`, `*Info.java`, `*VO.java`, `*Details.java`; any other. Under `vo`: `*VO.java` is Model[VO], any other Model[NA] |
+| Model[Request], Model[RequestBody], Model[RequestDetail], Model[Info], Model[VO], Model[Details], Model[NA] | under `model`: `*Request.java`, `*RequestBody.java`, `*RequestDetail.java`, `*Info.java`, `*VO.java`, `*Details.java`; any other. Under `vo` (also `domain/vo`): `*VO.java` is Model[VO], any other Model[NA] |
 | Command, Command[NA] | `processing/*Command.java`; any other under `processing` |
 | Service, Service[NA] | `service/*Service.java`; any other under `service` (also `…ServiceImpl.java`) |
 | Utils, Publisher, Utils[NA] | `utils/*Utils.java`, `utils/*Publisher.java`; any other under `utils` |
@@ -128,7 +128,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Components › Processing | `processing` | Class, Type (interface, `@Component`, `@Service`, extends, implements), Methods (the public ones), Uses (fields that are `@Autowired`, `@Inject`, `@Resource` or `final`, and constructor parameters), Java file (linked to the class line), File path |
 | Components › Service | `service, services` | as Processing |
 | Components › DAO | `dao, data/mapper, mapper, repository` (`.java` and `.xml`) | Name, Type (`@Mapper`, `@Repository`, `extends JpaRepository<…>`, or *MyBatis XML*), Methods / SQL ids (an XML mapper's `<select>`, `<insert>`, `<update>`, `<delete>` ids, linked to their line), Tables (after FROM, JOIN, INTO, UPDATE, also in `@Select("…")`; a Spring Data repository's entity) |
-| Components › Domain | `domain, entity, entities` | Class, Type, Fields / methods (the fields of an entity; the methods of a repository interface such as `domain/repo/OrderRepo`) |
+| Components › Domain | `domain/entity, domain/repo, entity, entities` (`domain/dao` is in DAO, `domain/vo` in Model) | Class, Type, Fields / methods (the fields of an entity; the methods of a repository interface such as `domain/repo/OrderRepo`) |
 | Components › Integration | `integration, client, clients, gateway` | Class, Type (with `@FeignClient`), Calls (`restTemplate.postForObject(…)`, `webClient.get(…)`, … and a Feign interface's `GET /path → method()`, linked to their line), URLs / settings (paths and URLs in strings, `${…}` keys), Uses |
 | Components › Config | `config, configuration` | Class, Type, Beans (each `@Bean` method: its name or `@Bean("name")`, and type), Settings (`@ConfigurationProperties` prefix, `${…}` keys) |
 | Components › Constants | `constants, constant` | Class, Constant, Value: one row per `static final` field (every field of an interface) and enum value |

@@ -26,6 +26,7 @@ const DEFAULT = [
   'Entity[Detail]=domain/entity/*Detail.java',
   'Entity[Feature]=domain/entity/*Feature.java',
   'Entity[Group]=domain/entity/*Group.java',
+  'Entity[Base]=domain/entity/*Base.java',
   'Entity[NA]=domain/entity/*.java',
   'Repo=domain/repo/*Repo.java',
   'Repo[NA]=domain/repo/*.java',
