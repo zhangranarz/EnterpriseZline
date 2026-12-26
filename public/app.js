@@ -516,7 +516,7 @@ function showNatures() {
   const { names, bad } = Natures.parseRules($('natures').value);
   $('natures-note').textContent = `${names.length} nature${names.length === 1 ? '' : 's'}: ${names.join(', ')}. ` +
     (bad.length ? `Not a rule, left out: ${bad.join(' · ')}. ` : '') +
-    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. The first line that fits wins, except that of folder rules next to each other the folder nearest the file wins; a nature can have several lines. Upper or lower case does not matter, but an ending written with a capital (*Base.java) must start a word: Database.java does not fit. A file that no rule fits is Others. Empty: the usual rules.';
+    'Write Nature=pattern, pattern: *Processor.java is a file name (* for any characters), routes/*.xml an .xml file anywhere under a folder routes. The first line that fits wins, except that of folder rules next to each other the folder nearest the file wins, and a file in a subfolder with no rule is matched by its name first (a/**/*.java: not for a); a nature can have several lines. Upper or lower case does not matter, but an ending written with a capital (*Base.java) must start a word: Database.java does not fit. A file that no rule fits is Others. Empty: the usual rules.';
 }
 $('natures').value = store.get('natures') || Natures.DEFAULT;
 showNatures();

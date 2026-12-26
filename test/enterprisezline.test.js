@@ -1217,6 +1217,7 @@ test('File natures: by name and folders, the first rule that fits, rules the use
     'web/OrderController.java', 'web/PayRequestDetail.java', 'web/OrderDetail.java', 'web/OrderBase.java', 'web/IdGenerator.java', 'web/OrderServiceImpl.java', 'config/WebController.java',
     'api/pay/service/PayService.java', 'api/pay/dao/PayDAO.java', 'config/model/AppRequest.java', 'service/model/PayRequest.java', 'web/Database.java', 'web/Shapi.java', 'web/Audit.java',
     'service/PayServiceImpl.java', 'dao/PayDaoImpl.java', 'model/PayResponse.java', 'dto/PayDto.java', 'constant/AppConstants.java', 'client/PayClient.java', 'gateway/IdGenerator.java', 'web/OrderDao.java',
+    'service/helper/OrderDAO.java', 'service/helper/OrderHelper.java', 'processing/mapper/OrderMapper.java', 'service/OrderController.java', 'api/v1/PayService.java', 'integration/sub/PayService.java',
   ].map(p => of(J + p)).concat(['src/test/java/com/a/service/OrderServiceTest.java', 'pom.xml', 'src/main/resources/routes/a.xml'].map(of)).concat(of('src/main/resources/mapper/OrderDao.xml'), of('src/test/java/com/a/service/PayService.java')), [
     'Controller', 'Api', 'Api[NA]', 'Validator', 'Validator[NA]', 'Config', 'Resolver', 'Config[NA]', 'Constants', 'Constants[NA]', 'DAO', 'DAO[NA]', 'DAOImpl', 'DAOImpl[NA]',
     'Mapper', 'Mapper[NA]', 'Others', 'Entity[Detail]', 'Entity[Feature]', 'Entity[Group]', 'Entity[NA]', 'Entity[Base]', 'Repo', 'Repo[NA]', 'DAO', 'DAO[NA]',
@@ -1226,6 +1227,7 @@ test('File natures: by name and folders, the first rule that fits, rules the use
     'Controller', 'Model[RequestDetail]', 'Entity[Detail]', 'Entity[Base]', 'Generator', 'ServiceImpl', 'Config[NA]',
     'Service', 'DAO', 'Model[Request]', 'Model[Request]', 'Others', 'Others', 'Others',
     'ServiceImpl', 'DAOImpl', 'Model[Response]', 'Model[NA]', 'Constants', 'Integration[NA]', 'Generator', 'DAO',
+    'DAO', 'Service[NA]', 'Mapper', 'Service[NA]', 'Service', 'Integration[NA]',
     'Test', 'Others', 'Others', 'Mapper[XML]', 'Test']);
   const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
   assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.names, mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java', 'Processor:*Step.java'], ['Orchestrator', 'Processor'], ['not a rule']]);

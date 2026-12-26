@@ -5,6 +5,7 @@
 
 // One rule a line, the first that fits wins (top to bottom; a nature can have several lines, each checked in its place): Nature=pattern, pattern. A file that no rule fits is Others. A pattern without / is a file name (* for any
 // characters); with /, folders in a row and then a file name: routes/*.xml is an .xml file anywhere under a folder routes.
+// a/**/*.java: the same, but a subfolder of a with no rule of its own is not looked at by file name first (see natureOf).
 const DEFAULT = [
   'Test=src/test/*, *Test.java, *Tests.java, *IT.java',
   'Runner=*Runner.java',
@@ -38,7 +39,7 @@ const DEFAULT = [
   'Config=integration/*Config.java, client/*Config.java, clients/*Config.java, gateway/*Config.java',
   'Processor=integration/*Processor.java, client/*Processor.java, clients/*Processor.java, gateway/*Processor.java',
   'Model[Response]=integration/*Response.java, client/*Response.java, clients/*Response.java, gateway/*Response.java',
-  'Integration[NA]=integration/*.java, client/*.java, clients/*.java, gateway/*.java',
+  'Integration[NA]=integration/**/*.java, client/**/*.java, clients/**/*.java, gateway/**/*.java',
   'Model[Request]=model/*Request.java, dto/*Request.java',
   'Model[RequestBody]=model/*RequestBody.java, dto/*RequestBody.java',
   'Model[RequestDetail]=model/*RequestDetail.java, dto/*RequestDetail.java',
@@ -102,7 +103,8 @@ function nameTest(text) {
 function patternOf(text) {
   const segs = text.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   if (!segs.length) return null;
-  const name = nameTest(segs.pop());
+  const file = segs.pop();
+  const name = nameTest(file);
   const dirs = segs.filter(s => s !== '*' && s !== '**').map(s => new RegExp(`^${glob(s)}$`, 'i'));
   const depth = path => {
     const parts = String(path).split('/');
@@ -113,7 +115,8 @@ function patternOf(text) {
     }
     return -1;
   };
-  return { text, dirs: dirs.length, depth, rx: { test: path => depth(path) >= 0 } };
+  // wild: any file name (*.java), as the [NA] rules of a folder have; not with a/**/*.java, which keeps every subfolder.
+  return { text, dirs: dirs.length, wild: /^\*(\.\w+)?$/.test(file) && !segs.includes('**'), depth, rx: { test: path => depth(path) >= 0 } };
 }
 
 // The rules of a text: { rules: [{ name, patterns: [{ text, rx }] }] (one per line, in order), names: [each nature once, in order],
@@ -137,6 +140,8 @@ function parseRules(text) {
 // The nature of a file: { name, pattern } of the first rule that fits, or null. A folder rule (every pattern with a folder)
 // is weighed against the folder rules right after it: of those that fit, the one whose folder is nearest the file wins
 // (on a tie, the first). So com/x/api/pay/service/A.java is by service, and dao/impl beats dao.
+// When that is only a folder's "any file" rule ([NA]) and the file is in a subfolder with no rule of its own
+// (service/helper/OrderDAO.java), the file name rules after the folder rules come first: DAO; [NA] when none fits.
 const isFolderRule = r => r.patterns.every(p => p.dirs > 0);
 function natureOf(path, rules) {
   const fit = r => {
@@ -149,9 +154,17 @@ function natureOf(path, rules) {
     if (!first) continue;
     let win = { r: rules[i], ...first };
     if (isFolderRule(rules[i])) {
-      for (let j = i + 1; j < rules.length && isFolderRule(rules[j]); j++) {
+      let j = i + 1;
+      for (; j < rules.length && isFolderRule(rules[j]); j++) {
         const f = fit(rules[j]);
         if (f && f.d > win.d) win = { r: rules[j], ...f };
+      }
+      const parent = String(path).split('/').length - 2;  // the index of the file's own folder
+      if (win.p.wild && parent > win.d) {
+        for (; j < rules.length; j++) {
+          const p = rules[j].patterns.find(x => !x.dirs && x.depth(path) >= 0);
+          if (p) return { name: rules[j].name, pattern: p.text };
+        }
       }
     }
     return { name: win.r.name, pattern: win.p.text };
