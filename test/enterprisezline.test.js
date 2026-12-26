@@ -1214,7 +1214,7 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
     ['processing/SubmitCommand.java', 'Command'], ['processing/Helper.java', 'Processing[NA]'], ['service/impl/OrderServiceImpl.java', 'ServiceImpl'], ['service/impl/Helper.java', 'Impl[NA]'],
     ['service/OrderService.java', 'Service'], ['utils/MoneyUtils.java', 'Utils'], ['utils/EventPublisher.java', 'Publisher'], ['utils/X.java', 'Utils[NA]'],
     ['integration/IdGenerator.java', 'Generator'], ['integration/sub/PayProcessor.java', 'Processor'], ['integration/PayResponse.java', 'Model[Response]'], ['integration/PayClient.java', 'Integration[NA]'],
-    ['vo/Order.java', 'Vo[NA]'], ['api/v1/X.java', 'V1[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
+    ['vo/Order.java', 'Model[VO]'], ['vo/EvaTransa.java', 'Model[VO]'], ['model/vo/sub/EvaTransa.java', 'Model[VO]'], ['vo/PayRequest.java', 'Model[Request]'], ['api/v1/X.java', 'V1[NA]'], ['service/OrderController.java', 'Controller'], ['integration/sub/PayService.java', 'Service'],
     ['web/Database.java', 'Web[NA]'], ['web/Audit.java', 'Web[NA]'], ['service/JobRunner.java', 'Runner'], ['AppBootApplication.java', 'Boot'],
   ];
   assert.deepStrictEqual(cases.map(([p]) => of(J + p)), cases.map(c => c[1]));

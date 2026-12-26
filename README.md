@@ -97,6 +97,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Model[RequestBody], Model[Info], Model[VO], Model[Details], Model[Response] | ending in `RequestBody`, `Info`, `VO`, `Details`, `Response` |
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
 | Utils, Publisher, Generator, Processor | ending in `Utils`, `Publisher`, `Generator`, `Processor` |
+| Model[VO] | any other `.java` file under a folder `vo`, at any depth: `vo/EvaTransa.java` |
 | *Folder*[NA] | any other `.java` file: the name of the folder it is in, first letter upper case, the rest lower case, and `[NA]`: `data/mapper/X.java` is Mapper[NA], `service/impl/Helper.java` Impl[NA], `api/v1/X.java` V1[NA] |
 | Others | every other file: not `.java` (`.xml`, `.yml`, `pom.xml`, …), or a `.java` file in no folder |
 

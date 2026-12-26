@@ -39,6 +39,8 @@ const DEFAULT = [
   'Generator=*Generator.java',
   'Processor=*Processor.java',
   'Model[Response]=*Response.java',
+  '# Any other .java file under a folder vo (any depth): Model[VO]',
+  'Model[VO]=vo/**/*.java',
   '# Any other .java file: the name of its folder, first letter upper case, and [NA] (a file in mapper is Mapper[NA])',
   '{Folder}[NA]=*.java',
 ].join('\n');
