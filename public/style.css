@@ -106,6 +106,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .folder-more button { margin: 0 4px 4px 0; padding: 2px 10px; font-size: 12px; }
 #cf-table td { vertical-align: top; }
 .handler-more { color: var(--muted); font-size: 12px; }
+.handler-line { color: var(--muted); font-size: 12px; margin-top: 2px; }
 #af-table code:not(.file-path), #cf-table code:not(.file-path) { word-break: normal; overflow-wrap: normal; }
 .file-path { color: var(--muted); font-size: 12px; word-break: break-all; }
 .pill.dup { background: var(--hit); color: var(--text); }

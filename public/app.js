@@ -1347,7 +1347,7 @@ function methodList(prefix, folders, columns, read) {
     <tr${r.overridden ? ' class="overridden"' : ''}>
       <td title="${esc(`${r.type}.${r.name}(${r.types.join(', ')})`)}"><b>${esc(r.name)}</b>${levelTag(scan, r)}</td>
       <td>${folderTag(plainPath(r.file)) || regionalTag('No country in the file path')}</td>
-      ${columns.map(c => `<td>${c.html(r)}</td>`).join('')}
+      ${columns.filter(c => c.html).map(c => `<td>${c.html(r)}</td>`).join('')}
       <td><a href="${esc(browseUrlOf(scan, r.file))}${mark}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(nameOf(r))}:${r.line}</a></td>
       <td><code class="file-path">${esc(folderOf(r)) || '/'}</code></td>
     </tr>`).join('');
@@ -1431,9 +1431,10 @@ const apiFileList = methodList('af', 'api/*Api.java', [
 
 // The RequestMapping column: the class's @RequestMapping path(s), the part every method's path starts with.
 // The PostMapping column: the path; of another mapping (GET, …) with its HTTP method before it.
-// The Handler column: its name and kind (Command, Multipart), and below it the other attributes (validator, type).
-// (The validator has its own column.)
-const handlerHtml = h => `<div title="${esc(h.text)}"><code><b>${esc(h.handler) || '(no name)'}</b></code>${h.kind ? ` <span class="rf-tag">${esc(h.kind)}</span>` : ''}` +
+// A handler as written, under the Command file in the Command column: @CommandHandler "orders.submit", and the other
+// attributes but the validator (it has its own column); hold the mouse over it for the annotation. sameAsClass: the name is the
+// class of the file found, so only the annotation is shown.
+const handlerLine = (h, sameAsClass = false) => `<div class="handler-line" title="${esc(h.text)}">@${esc(h.kind || '')}Handler${sameAsClass || !h.handler ? '' : ` <code>${esc(h.handler)}</code>`}` +
   `${h.more.filter(([k]) => k !== 'validator').map(([k, v]) => `<div class="handler-more">${esc(k)}: <code>${esc(v)}</code></div>`).join('')}</div>`;
 const handlerText = part => r => r.handlers.map(part).filter(Boolean).join('; ');
 const requestMappingOf = r => (r.requestMapping ? r.requestMapping.paths.map(p => p || '(empty)').join(', ') : '');
@@ -1442,7 +1443,7 @@ const controllerFileList = methodList('cf', 'api/*ApiController.java', [
   {
     copy: [['Handler', handlerText(h => h.handler)], ['Handler kind', handlerText(h => h.kind)],
       ['Other', handlerText(h => h.more.filter(([k]) => k !== 'validator').map(x => x.join(': ')).join(', '))]],
-    html: r => r.handlers.map(handlerHtml).join('') || noValue('No @CommandHandler, @MultipartHandler or other @…Handler'),
+    html: null,  // on screen, in the Command column (Copy and Export keep these columns)
   },
   {
     copy: [['RequestMapping', requestMappingOf]],
@@ -1525,9 +1526,14 @@ function validatorCell(r) {
   const shown = v.files.length && Java.handlerClass(v.name) === v.files[0].split('/').pop().replace(/\.java$/, '') ? '' : `<code>${esc(v.name)}</code><br>`;
   return shown + fileCell(v);
 }
+// The Command column: the file the main handler (@CommandHandler, else @MultipartHandler) leads to, linked, with how it was found
+// (the name looked for when not found), and below it each handler of the method as written.
 function commandCell(r) {
-  if (!r.command) return noValue('No @CommandHandler or @MultipartHandler');
-  return fileCell(r.command);
+  if (!r.handlers.length) return noValue('No @CommandHandler, @MultipartHandler or other @…Handler');
+  const c = r.command;
+  const found = c && c.files.length ? c.files[0].split('/').pop().replace(/\.java$/i, '') : '';
+  const file = !c ? '' : c.files.length ? fileCell(c) : `<code>${esc(c.name)}</code> ${fileCell(c)}`;
+  return file + r.handlers.map(h => handlerLine(h, !!c && h.handler === c.name && !!found && Java.handlerClass(h.handler) === found && h.handler === found)).join('');
 }
 // The file(s) a handler name leads to (Command or Validator), linked, with how they were found.
 function fileCell(c) {
