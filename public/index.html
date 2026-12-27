@@ -39,10 +39,10 @@
 
   <main>
     <section id="panel-api" class="panel" role="tabpanel" aria-labelledby="tab-api">
-      <!-- Its own tabs: Pulling (the API and Files, Pull from Bitbucket) and Pulled (the results); Pull opens Pulled -->
+      <!-- Its own tabs, as in the Repository tab: Source (the API and Files, Pull from Bitbucket) and Results; Pull opens Results -->
       <div id="trace-tabs" class="subtabs repo-tabs" role="tablist" aria-label="Enterprise Trace">
-        <button type="button" class="subtab" role="tab" id="ttab-pulling" data-ttab="pulling" aria-controls="trace-pulling" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg> Pulling</button>
-        <button type="button" class="subtab" role="tab" id="ttab-pulled" data-ttab="pulled" aria-controls="trace-pulled" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg> Pulled <span class="subtab-count" id="ttab-pulled-count" hidden></span></button>
+        <button type="button" class="subtab" role="tab" id="ttab-pulling" data-ttab="pulling" aria-controls="trace-pulling" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg> Source</button>
+        <button type="button" class="subtab" role="tab" id="ttab-pulled" data-ttab="pulled" aria-controls="trace-pulled" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg> Results <span class="subtab-count" id="ttab-pulled-count" hidden></span></button>
       </div>
       <div id="trace-pulling" class="trace-tab" data-ttab="pulling" role="tabpanel" aria-labelledby="ttab-pulling">
       <form id="form" class="card">
@@ -68,7 +68,7 @@
 
       <div id="trace-pulled" class="trace-tab" data-ttab="pulled" role="tabpanel" aria-labelledby="ttab-pulled" hidden>
       <div class="card trace-pulled-head">
-        <p id="trace-none" class="note">Nothing pulled yet: type the API method or path under <button type="button" class="link" data-ttab="pulling">Pulling</button> and click Pull from Bitbucket.</p>
+        <p id="trace-none" class="note">Nothing pulled yet: type the API method or path under <button type="button" class="link" data-ttab="pulling">Source</button> and click Pull from Bitbucket.</p>
         <p id="trace-pulled-status" role="status" hidden></p>
       </div>
       <section id="result" hidden>
