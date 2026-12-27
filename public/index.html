@@ -49,7 +49,7 @@
           <div id="api-country" class="api-country" role="status" hidden></div>
           <div id="find-ep-result" class="find-result" hidden></div>
         </div>
-        <!-- One collapsible section holding the Endpoint, Route, APIController and Command boxes (from #part-template) -->
+        <!-- One collapsible section holding the Endpoint, APIController and Command boxes (from #part-template) -->
         <details id="files-section" class="files-section" open>
           <summary><span class="files-title">Files</span> <span class="rf-toggle" aria-hidden="true"></span> <span id="files-summary" class="files-summary"></span></summary>
           <div id="sections"></div>
@@ -61,10 +61,9 @@
       </form>
 
       <section id="result" hidden>
-        <!-- Results in sub-tabs (Process, Route, Endpoint, APIController), some with sub-sub-tabs; the code panes go in their slots -->
+        <!-- Results in sub-tabs (Process, Endpoint, APIController), some with sub-sub-tabs; the code panes go in their slots -->
         <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise Trace results">
           <button type="button" class="subtab" role="tab" data-ec="process" aria-controls="ec-process" aria-selected="false" tabindex="-1">Process</button>
-          <button type="button" class="subtab" role="tab" data-ec="route" aria-controls="ec-route" aria-selected="false" tabindex="-1">Route</button>
           <button type="button" class="subtab" role="tab" data-ec="endpoint" aria-controls="ec-endpoint" aria-selected="false" tabindex="-1">Endpoint</button>
           <button type="button" class="subtab" role="tab" data-ec="apictl" aria-controls="ec-apictl" aria-selected="false" tabindex="-1">APIController</button>
         </div>
@@ -85,42 +84,13 @@
               <div class="card-title">Flow <span id="flow-state" class="state"></span></div>
               <div class="table-wrap">
                 <table id="flow">
-                  <thead><tr><th>HTTP</th><th>Path</th><th>Match</th><th>Endpoint</th><th>Route</th><th>API</th><th>Controller</th><th>Command</th></tr></thead>
+                  <thead><tr><th>HTTP</th><th>Path</th><th>Match</th><th>Endpoint</th><th>API</th><th>Controller</th><th>Command</th></tr></thead>
                   <tbody></tbody>
                 </table>
               </div>
               <p id="flow-note" class="note" hidden></p>
             </div>
             <p class="note ec-empty">No flow yet.</p>
-          </div>
-        </div>
-        <div class="ec-sub" id="ec-route" data-ec="route" role="tabpanel">
-          <div class="subtabs subsubtabs" role="tablist" aria-label="route">
-            <button type="button" class="subtab subsubtab" role="tab" data-ecsub="routeflow" aria-controls="ec-route-routeflow" aria-selected="false" tabindex="-1">Flow</button>
-            <button type="button" class="subtab subsubtab" role="tab" data-ecsub="routefile" aria-controls="ec-route-routefile" aria-selected="false" tabindex="-1">File</button>
-            <button type="button" class="subtab subsubtab" role="tab" data-ecsub="processor" aria-controls="ec-route-processor" aria-selected="false" tabindex="-1">Processor</button>
-            <button type="button" class="subtab subsubtab" role="tab" data-ecsub="template" aria-controls="ec-route-template" aria-selected="false" tabindex="-1">Template</button>
-          </div>
-          <div class="ec-subsub" id="ec-route-routeflow" data-ecsub="routeflow" role="tabpanel">
-            <div id="route-flow-card" class="card" hidden>
-              <div class="card-title rf-title">Flow <span id="route-flow-state" class="state"></span>
-                <span class="rf-all"><button id="rf-expand-all" type="button" hidden>Expand all</button> <button id="rf-hide-all" type="button" hidden>Hide all</button></span>
-              </div>
-              <div id="route-flow"></div>
-            </div>
-            <p class="note ec-empty">No route flow for this row: no &lt;route&gt; was found by the Endpoint method name.</p>
-          </div>
-          <div class="ec-subsub" id="ec-route-routefile" data-ecsub="routefile" role="tabpanel">
-            <div class="ec-slot" id="slot-route"></div>
-            <p class="note ec-empty">No Route file was pulled.</p>
-          </div>
-          <div class="ec-subsub" id="ec-route-processor" data-ecsub="processor" role="tabpanel">
-            <div class="ec-slot" id="slot-processor"></div>
-            <p class="note ec-empty">No Processor: no bean of the Route flow has a &lt;bean class&gt; in the pulled files.</p>
-          </div>
-          <div class="ec-subsub" id="ec-route-template" data-ecsub="template" role="tabpanel">
-            <div class="ec-slot" id="slot-template"></div>
-            <p class="note ec-empty">No Template: no Route file was pulled.</p>
           </div>
         </div>
         <div class="ec-sub" id="ec-endpoint" data-ec="endpoint" role="tabpanel">
@@ -430,7 +400,6 @@
         </div>
       </div>
       <p class="pane-msg note" hidden></p>
-      <div class="pane-logic" hidden></div>
       <pre class="pane-code"></pre>
     </div>
   </template>
@@ -440,14 +409,11 @@
   <script src="shared/family.js"></script>
   <script src="shared/natures.js"></script>
   <script src="shared/offline.js"></script>
-  <script src="shared/template.js"></script>
   <script src="shared/excel.js"></script>
   <script src="shared/java.js"></script>
   <script src="shared/layers.js"></script>
   <script src="shared/dbconfig.js"></script>
-  <script src="shared/logic.js"></script>
   <script src="shared/mappings.js"></script>
-  <script src="shared/camel.js"></script>
   <script src="shared/diagram.js"></script>
   <script src="app.js"></script>
 </body>
