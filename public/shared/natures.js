@@ -69,8 +69,8 @@ const DEFAULT = [
   'Data=entity/**/*.java, entities/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
   'DAO=dao/**/*.java',
-  '# Any other .java file under a folder util or utils (any depth): Utils[NA]',
-  'Utils[NA]=util/**/*.java, utils/**/*.java',
+  '# Any other .java file under a folder util or utils (any depth, also its subfolders): Utils',
+  'Utils=util/**/*.java, utils/**/*.java',
   '# MyBatis mapper XML: an .xml file under a folder mapper (any depth)',
   'Mapper[XML]=mapper/**/*.xml',
   '# Other files by their type (upper or lower case alike)',
@@ -100,8 +100,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = 'cc886565';
+const DEFAULT_HASH = '96f785d3';
 const OLD_DEFAULTS = new Set([
+  'cc886565',
   'b5bef96f',
   '4143bfbb',
   '0d901005',
