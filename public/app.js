@@ -787,6 +787,37 @@ function setRepoStatus(text, isError = false) {
   $('pulled-status').hidden = !text;
 }
 
+// ---- The Enterprise Trace tab's own tabs: Pulling (the API, the Files, Pull from Bitbucket) and Pulled (the results) ----
+const TRACE_TABS = ['pulling', 'pulled'];
+function showTraceTab(name, focus = false) {
+  if (!TRACE_TABS.includes(name)) name = 'pulling';
+  for (const k of TRACE_TABS) {
+    $('ttab-' + k).setAttribute('aria-selected', String(k === name));
+    $('ttab-' + k).tabIndex = k === name ? 0 : -1;
+  }
+  for (const el of document.querySelectorAll('#panel-api .trace-tab')) el.hidden = el.dataset.ttab !== name;
+  if (focus) $('ttab-' + name).focus();
+}
+$('panel-api').addEventListener('click', e => {
+  const b = e.target.closest('[data-ttab]:not(.trace-tab)');
+  if (b) showTraceTab(b.dataset.ttab, b.matches('.subtab'));
+});
+$('trace-tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const now = TRACE_TABS.findIndex(k => $('ttab-' + k).getAttribute('aria-selected') === 'true');
+  showTraceTab(TRACE_TABS[(now + 1) % TRACE_TABS.length], true);
+});
+// Pulled: what was traced and how the Pull went (its status), and the number of files on its tab; '' text: nothing pulled.
+function setPulled(api, text, isError, files) {
+  $('trace-none').hidden = !!text;
+  $('trace-pulled-status').hidden = !text;
+  $('trace-pulled-status').innerHTML = text ? `${api ? `<code>${esc(api)}</code> · ` : ''}${esc(text)}` : '';
+  $('trace-pulled-status').className = isError ? 'error' : '';
+  $('ttab-pulled-count').textContent = files || '';
+  $('ttab-pulled-count').hidden = !files;
+}
+
 // ---- The Repository tab's own tabs: Source (pull) and Results (pulled) ----
 const REPO_TABS = ['pull', 'pulled'];
 function showRepoTab(name, focus = false) {
@@ -2914,6 +2945,7 @@ $('form').addEventListener('submit', async e => {
   if (!chosen.length && !method && !processingOnly) {
     $('result').hidden = true;  // the result of the API before no longer applies
     view = null;
+    setPulled('', '');
     setStatus(isApiPath(typed) ? 'No method found for this API path (see the message under it).' : 'Type the API method or path, or fill in the API File or Controller File.', true);
     $('api').focus();
     return;
@@ -3049,6 +3081,9 @@ $('form').addEventListener('submit', async e => {
     else setStatus(copyNote(all) + (failed.length
       ? `Pulled ${ok.length} of ${all.length} files. ${failed.map(r => `${r.label}: ${r.error}`).join(' ')}`
       : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`), failed.length > 0);
+    // The results are in Pulled: it opens (Pulling keeps the status and how the files were found).
+    setPulled(typed, $('status').textContent, failed.length > 0 || !all.length, ok.length);
+    if (all.length) showTraceTab('pulled');
   } finally {
     $('go').disabled = false;
   }
