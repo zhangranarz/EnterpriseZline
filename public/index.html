@@ -338,6 +338,15 @@
         <p id="natures-note" class="note"></p>
         <button id="natures-reset" type="button">Restore the usual rules</button>
       </div>
+      <div class="card">
+        <div class="card-title">Skip folders</div>
+        <label>
+          <span>Folders a repository scan leaves out (build output, IDE settings), separated by commas</span>
+          <input id="scan-skip" autocomplete="off" spellcheck="false" aria-describedby="scan-skip-note">
+        </label>
+        <p id="scan-skip-note" class="note">A file under a folder of one of these names, at any depth, is not listed: not in Folders, in no list, never looked up. Also <code>gen*</code> (names starting with gen) and <code>x/gen</code> (folders in a row); case is ignored. A folder scanned with Path is still listed (only the folders below it count). Empty: nothing is skipped. Applies to the next Pull.</p>
+        <button id="scan-skip-reset" type="button">Restore the usual folders</button>
+      </div>
     </section>
   </main>
 

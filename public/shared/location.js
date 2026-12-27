@@ -265,6 +265,32 @@
     }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
+  // The folders a repository scan leaves out (Settings › Skip folders): build output and IDE settings.
+  const SKIP_DEFAULT = 'target, build, out, node_modules, generated-sources, .idea';
+  // Splits listed files into { kept, skipped }: a file is skipped when a folder above it, below the folder scanned, has one of
+  // the names (* for any characters; a/b for folders in a row; case ignored). folder: the Path scanned ('' for the whole
+  // repository), so a skipped name can still be scanned on purpose: Path build/reports keeps its files.
+  function skipFolders(paths, entries, folder = '') {
+    const tests = entries.map(e => e.split('/').filter(Boolean).map(globToRegExp)).filter(p => p.length)
+      .map(parts => folders => folders.some((_, i) => parts.every((rx, k) => i + k < folders.length && rx.test(folders[i + k]))));
+    const base = String(folder || '').replace(/^\/+|\/+$/g, '');
+    const kept = [];
+    const skipped = [];
+    for (const p of paths) {
+      const rel = base && p.startsWith(base + '/') ? p.slice(base.length + 1) : p;
+      (tests.some(t => t(rel.split('/').slice(0, -1))) ? skipped : kept).push(p);
+    }
+    return { kept, skipped };
+  }
+
+  // The ref a Branch field names, as Bitbucket takes it: Server refs/heads/<branch> (a full ref or a commit id as typed),
+  // Cloud the branch itself. '' for none (the default branch).
+  function branchRef(branch, cfg) {
+    const b = String(branch || '').trim();
+    if (!b || isCloud(cfg)) return b;
+    return /^refs\//.test(b) || /^[0-9a-f]{7,40}$/i.test(b) ? b : `refs/heads/${b}`;
+  }
+
   // A file of the tests (src/test/...), not of the application.
   function isTestFile(path) {
     return /(^|\/)src\/test\//i.test(path);
@@ -435,7 +461,7 @@
 
   const api = {
     resolveLocation, buildFileUrl, commandPathFrom, validatorPathFrom, loginCheckUrl, responseProblem, isCloud, LocationError,
-    hasWildcard, globToRegExp, folderListUrl, parseFolderListing, javaPathFor, javaFinder, handlerFile, handlerFiles, fileListUrl, parseFileList, filesInFolders, helperFolders, isTestFile, templateName, templateFinder,
+    hasWildcard, globToRegExp, folderListUrl, parseFolderListing, javaPathFor, javaFinder, handlerFile, handlerFiles, fileListUrl, parseFileList, filesInFolders, helperFolders, isTestFile, SKIP_DEFAULT, skipFolders, branchRef, templateName, templateFinder,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZLocation = api;

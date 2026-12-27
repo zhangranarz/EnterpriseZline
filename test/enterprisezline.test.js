@@ -2487,6 +2487,30 @@ test('a Controller method without a handler: the Command the Controller list fou
   assert.equal(J.traceMethod({ method: 'refund', controller, handlerOf: () => ({ ...listed, byPath: false }) }).rows[0].commandHandler, undefined);
 });
 
+test('a repository scan: skipped folders (below the Path scanned) and the Branch as a ref', () => {
+  const L = require('../public/shared/location');
+  const entries = L.SKIP_DEFAULT.split(',').map(s => s.trim());
+  const files = ['pom.xml', 'src/main/java/A.java', 'target/classes/A.class', 'app/target/generated-sources/x/A.java', 'web/node_modules/x/index.js',
+    '.idea/workspace.xml', 'build.gradle', 'src/main/java/com/build/B.java', 'src/main/java/output/C.java', 'Target/x.txt'];
+  const { kept, skipped } = L.skipFolders(files, entries);
+  assert.deepStrictEqual(kept, ['pom.xml', 'src/main/java/A.java', 'build.gradle', 'src/main/java/output/C.java']);
+  // A folder named build anywhere is skipped (com/build too), case ignored; build.gradle is a file, not a folder.
+  assert.deepStrictEqual(skipped, ['target/classes/A.class', 'app/target/generated-sources/x/A.java', 'web/node_modules/x/index.js', '.idea/workspace.xml', 'src/main/java/com/build/B.java', 'Target/x.txt']);
+  // Scanning such a folder with Path: only the folders below it count.
+  assert.deepStrictEqual(L.skipFolders(['build/reports/r.txt', 'build/reports/target/t.txt'], entries, 'build/reports').kept, ['build/reports/r.txt']);
+  // Folders in a row and *; nothing to skip.
+  assert.deepStrictEqual(L.skipFolders(['a/gen/x/F.java', 'a/x/gen/F.java', 'tmp1/F.java'], ['x/gen', 'tmp*']).kept, ['a/gen/x/F.java']);
+  assert.deepStrictEqual(L.skipFolders(files, []).kept, files);
+  const server = { baseUrl: 'https://bitbucket.example.com/' };
+  assert.strictEqual(L.branchRef('develop', server), 'refs/heads/develop');
+  assert.strictEqual(L.branchRef(' release/2.1 ', server), 'refs/heads/release/2.1');
+  assert.strictEqual(L.branchRef('refs/tags/v1', server), 'refs/tags/v1');
+  assert.strictEqual(L.branchRef('a1b2c3d', server), 'a1b2c3d');
+  assert.strictEqual(L.branchRef('', server), '');
+  assert.strictEqual(L.branchRef('develop', { baseUrl: 'https://bitbucket.org/' }), 'develop');
+  assert.ok(L.fileListUrl({ project: 'P', repo: 'r', ref: 'refs/heads/develop' }, server).endsWith('?limit=1000&at=refs%2Fheads%2Fdevelop'));
+});
+
 test('a Controller handler\'s Validator: its validator folder first, then any validator folder', () => {
   const { handlerFile, handlerFiles, validatorPathFrom } = require('../public/shared/location');
   const ctl = 'src/main/java/com/x/api/PayController.java';

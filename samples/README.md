@@ -50,6 +50,12 @@ Here the Command is not typed in: it is found from the Controller. Repository `b
 
 API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Controller method has `@CommandHandler(command = "SubmitApiCommand", validator = "SubmitApiValidator")`, so `src/main/java/com/processing/impl/SubmitApiCommand.java` (the Controller's folder without `api`, plus `processing/impl`) is pulled, and the **Command File** row of the APIController box is filled in with it. Try `processCancelApi` too: its `@CommandHandler` is written over three lines and leads to `CancelApiCommand`. The validator `SubmitApiValidator` has no file in this demo: the **Validator** column says *not found*, and so does the status line.
 
+## Branch and Skip folders: the enterprise-app repository
+
+- Pull `enterprise-app` with the **Branch** empty: *Scanned DEMO/enterprise-app: 49 files. 2 files in skipped folders … left out*: `target/generated-sources/annotations/…/OrderSubmitCommand.java` (a copy left in a build folder) and `.idea/workspace.xml`. Empty **Settings › Skip folders** and pull again: 51 files, and Endpoints › Processing has `OrderSubmitCommand` twice; **Restore the usual folders** puts it right.
+- Type `develop` in **Branch** and pull: *Scanned DEMO/enterprise-app @ develop: 50 files*; Endpoints › Processing also has `OrderHoldCommand` (`@Component("orders.hold")`, *Used by* `—`), a file only on that branch, and the links open the files `?at=refs/heads/develop`. Pulled shows *enterprise-app @ develop* next to *enterprise-app*. Branch `nope`: *Not found: DEMO/enterprise-app on branch nope*.
+- The mock serves a branch from `samples/_branches/<repository>/<branch>/`: its files over those of the repository (`main` and `master` are the repository itself; any other branch is not found).
+
 ## API path and Validator: the enterprise-app repository
 
 Pull `enterprise-app` in **Repository**. In the Enterprise tab, pick Repository `enterprise-app` in the APIController box, leave the files empty, and type:

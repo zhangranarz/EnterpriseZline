@@ -169,7 +169,14 @@ class Part {
     // No files (the Repository tab): just URL, Project, Repository and Path.
     this.el.querySelector('.parts').style.setProperty('--cols',
       'minmax(6rem, 1.4fr) minmax(6rem, .7fr) minmax(8.5rem, 1fr)' + (ownPath ? '' : ' minmax(8rem, 2fr)') +
-      (multi || !files.length ? '' : ' minmax(7rem, 1.3fr) minmax(5.5rem, .7fr)'));
+      (multi || !files.length ? '' : ' minmax(7rem, 1.3fr) minmax(5.5rem, .7fr)') + (opts.branch ? ' minmax(7rem, 1fr)' : ''));
+    // opts.branch (the Repository tab): a Branch after Path; empty for the default branch.
+    if (opts.branch) {
+      const label = document.createElement('label');
+      label.innerHTML = '<span>Branch</span><input class="p-branch" placeholder="default branch" autocomplete="off" spellcheck="false" title="The branch to scan, e.g. develop or release/2.1 (also a tag, refs/tags/v1, or a commit id). Empty: the default branch. The base repository is scanned on its default branch.">';
+      this.el.querySelector('.parts').append(label);
+      this.$('branch').addEventListener('input', () => this.save());
+    }
     if (ownPath) this.$('path').closest('label').remove();  // no Path for the whole box
     if (multi) this.el.append(this.$('msg'));
     this.files = [];
@@ -319,6 +326,7 @@ class Part {
     this.$('project').value = saved.project || '';
     this.$('repo').value = saved.repo || '';
     if (this.$('path')) this.$('path').value = saved.path || '';
+    if (this.$('branch')) this.$('branch').value = saved.branch || '';
     const files = saved.files || {};
     // As many rows of each repeatable file as were saved.
     for (const def of this.defs.filter(d => d.repeat)) {
@@ -345,7 +353,7 @@ class Part {
 
   save() {
     store.set('part.' + this.key, JSON.stringify({
-      project: this.$('project').value.trim(), repo: this.$('repo').value.trim(), ...(this.$('path') ? { path: this.$('path').value } : {}),
+      project: this.$('project').value.trim(), repo: this.$('repo').value.trim(), ...(this.$('path') ? { path: this.$('path').value } : {}), ...(this.$('branch') ? { branch: this.$('branch').value.trim() } : {}),
       files: Object.fromEntries(this.files.map((f, i, all, keys = this.savedKeys()) => [keys[i], { fileName: f.name.value, extension: f.ext.value, ...(f.path ? { path: f.path.value } : {}), ...(f.from ? { from: f.from } : {}) }])),
     }));
   }
@@ -528,6 +536,17 @@ const saveNatures = () => {
   if (repoScan) drawRepoTree();
 };
 $('natures').addEventListener('input', saveNatures);
+// Settings › Skip folders: saved only when not the usual ones ('-' for none, the box left empty).
+$('scan-skip').placeholder = Loc.SKIP_DEFAULT;
+$('scan-skip').value = store.get('scanSkip') === '-' ? '' : store.get('scanSkip') || Loc.SKIP_DEFAULT;
+function saveScanSkip() {
+  const v = folderNames($('scan-skip').value).join(', ');
+  if (v === Loc.SKIP_DEFAULT) store.remove('scanSkip'); else store.set('scanSkip', v || '-');
+  finders.clear();  // the files listed for lookups follow the next listing
+  familyFinders.clear();
+}
+$('scan-skip').addEventListener('input', saveScanSkip);
+$('scan-skip-reset').addEventListener('click', () => { $('scan-skip').value = Loc.SKIP_DEFAULT; saveScanSkip(); });
 $('natures-reset').addEventListener('click', () => { $('natures').value = Natures.DEFAULT; saveNatures(); });
 
 const parts = [
@@ -540,7 +559,7 @@ const parts = [
     { key: 'command', title: 'Command File', label: 'Command', placeholder: 'CustomerPortfolioCommand', pathPlaceholder: 'src/main/java/…' },
   ], { ownPath: true }),
   // The Repository tab: which repository to scan (no files; Path is an optional folder).
-  new Part('repoScan', 'Repository', [], { container: $('repo-box') }),
+  new Part('repoScan', 'Repository', [], { container: $('repo-box'), branch: true }),
 ];
 // A new box starts with the project and repository of the APIController box (or of the old Endpoint box).
 const firstSaved = store.json('part.apictl') || store.json('part.endpoint') || {};
@@ -802,7 +821,15 @@ async function getFromBitbucket(url, conn) {
 
 // Every file of a repository, or of a folder in it: { files, capped }. Throws an Error (with .status
 // for a Bitbucket reply) when it can't be listed.
-async function listFiles({ project, repo, ref = '', folder = '' }, conn, onPage = () => {}) {
+// The folders a scan leaves out (Settings › Skip folders); '-' saved: none.
+const skipEntries = () => { const v = store.get('scanSkip'); return v === '-' ? [] : folderNames(v || Loc.SKIP_DEFAULT); };
+// files: those not under a skipped folder (below the folder listed); skipped: how many were left out.
+async function listFiles(where, conn, onPage = () => {}) {
+  const r = await listAllFiles(where, conn, onPage);
+  const { kept, skipped } = Loc.skipFolders(r.files, skipEntries(), where.folder || '');
+  return { ...r, files: kept, skipped: skipped.length };
+}
+async function listAllFiles({ project, repo, ref = '', folder = '' }, conn, onPage = () => {}) {
   const cfg = { ...conn, project, repo };
   const off = copyOf({ project, repo });
   const fromCopy = () => ({ files: Off.filesIn(off.files, folder), capped: false, offline: true });
@@ -819,7 +846,7 @@ async function listFiles({ project, repo, ref = '', folder = '' }, conn, onPage 
       if (off) return fromCopy();  // Bitbucket can't be reached
       throw err;
     }
-    const problem = Loc.responseProblem(reply, `Not found: ${project}/${repo}${folder ? '/' + folder : ''}. Check Project, Repository and Path.`);
+    const problem = Loc.responseProblem(reply, `Not found: ${project}/${repo}${folder ? '/' + folder : ''}${ref ? ` on branch ${ref.replace(/^refs\/heads\//, '')}` : ''}. Check Project, Repository${ref ? ', Path and Branch' : ' and Path'}.`);
     if (problem) throw Object.assign(new Error(problem), { status: reply.status });
     const page = Loc.parseFileList(reply.body, url, Loc.isCloud(cfg), folder);
     files.push(...page.files);
@@ -873,6 +900,7 @@ $('repo-form').addEventListener('submit', async e => {
   const project = repoBox.$('project').value.trim();
   const repo = repoBox.$('repo').value.trim();
   const folder = repoBox.$('path').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const branch = repoBox.$('branch').value.trim();
   if (!project || !repo) { setRepoStatus('Fill in Project and Repository.', true); return; }
   // Its base first (all its lists), so that this repository's lists can use them.
   const family = familyOf({ project, repo });
@@ -886,7 +914,7 @@ $('repo-form').addEventListener('submit', async e => {
       problems.push(`Base repository ${Family.nameOf(b)}: ${error.message}`);
       if (error.status === 401) { setRepoStatus(error.message, true); return; }
     }
-    await scanRepository({ project, repo, folder }, conn, '', false, problems);
+    await scanRepository({ project, repo, folder, branch }, conn, '', false, problems);
   } finally {
     $('repo-go').disabled = false;
   }
@@ -896,12 +924,14 @@ $('repo-form').addEventListener('submit', async e => {
 const scans = new Map();
 
 // Lists a repository's files and makes its lists. wait: until these are done. Returns an error, or null.
-async function scanRepository({ project, repo, folder }, conn, before, wait, problems = []) {
-  const cfg = { ...conn, project, repo };
-  const where = `${project}/${repo}${folder ? '/' + folder : ''}`;
-  let files, capped, fromCopy;
+// branch: the Branch field ('' for the default branch): the files are listed, read and linked on it.
+async function scanRepository({ project, repo, folder, branch = '' }, conn, before, wait, problems = []) {
+  const ref = Loc.branchRef(branch, conn);
+  const cfg = { ...conn, project, repo, ...(ref ? { branch: ref } : {}) };
+  const where = `${project}/${repo}${folder ? '/' + folder : ''}${branch ? ` @ ${branch}` : ''}`;
+  let files, capped, fromCopy, skipped;
   try {
-    ({ files, capped, offline: fromCopy } = await listFiles({ project, repo, folder }, conn, n => setRepoStatus(`${before}scanning ${where}… ${n} files`)));
+    ({ files, capped, offline: fromCopy, skipped } = await listFiles({ project, repo, ref, folder }, conn, n => setRepoStatus(`${before}scanning ${where}… ${n} files`)));
   } catch (err) {
     if (err.status === 401) { loggedIn = false; updateState(); }
     setRepoStatus([...problems, err.message].join(' '), true);
@@ -909,20 +939,23 @@ async function scanRepository({ project, repo, folder }, conn, before, wait, pro
   }
   if (!fromCopy) loggedIn = true;
   updateState();
-  const scan = { project, repo, folder, files, cfg, open: new Set(), pulled: Date.now() };
+  const scan = { project, repo, folder, branch: fromCopy ? '' : branch, files, cfg: fromCopy ? { ...conn, project, repo } : cfg, open: new Set(), pulled: Date.now() };
   // Read from the offline copy (Bitbucket down, no password, or working offline): its files too.
   if (fromCopy) scan.copy = copyOf(scan);
   await prepare(scan, conn);
-  if (!folder) scans.set(`${conn.baseUrl}|${Family.nameOf(scan)}`, scan);
+  // A scan of a branch is not used as the base of another repository (that one uses the default branch).
+  if (!folder && !scan.branch) scans.set(`${conn.baseUrl}|${Family.nameOf(scan)}`, scan);
   familyFinders.clear();
   repoScan = scan;
   remember(scan);
   // A fresh list for class lookups: this one when it is the whole repository, else fetched when needed.
   for (const k of finders.keys()) if (k.startsWith(finderKey(conn, project, repo, ''))) finders.delete(k);
-  if (!folder) finders.set(finderKey(conn, project, repo, ''), Promise.resolve({ files, find: Loc.javaFinder(files), complete: !capped }));
+  if (!folder) finders.set(finderKey(conn, project, repo, scan.branch ? ref : ''), Promise.resolve({ files, find: Loc.javaFinder(files), complete: !capped }));
+  const skips = skipped ? ` ${skipped} file${skipped === 1 ? '' : 's'} in skipped folders (${skipEntries().join(', ')}; Settings › Skip folders) left out.` : '';
+  const offBranch = fromCopy && branch ? ` The offline copy has the default branch, not ${branch}.` : '';
   const base = scan.parents.length ? ` Base: ${scan.parents.map(p => `${Family.nameOf(p)}, ${p.files.length} files`).join('; ')}.` : '';
   setRepoStatus(wait ? `${before}reading the lists of ${where}…`
-    : [...problems, `${fromCopy ? 'From the offline copy' : 'Scanned'} ${where}: ${files.length} file${files.length === 1 ? '' : 's'}${capped ? ` (stopped at ${MAX_REPO_FILES}; scan a folder with Path)` : ''}.${base}`].join(' '), capped || problems.length > 0);
+    : [...problems, `${fromCopy ? 'From the offline copy' : 'Scanned'} ${where}: ${files.length} file${files.length === 1 ? '' : 's'}${capped ? ` (stopped at ${MAX_REPO_FILES}; scan a folder with Path)` : ''}.${skips}${offBranch}${base}`].join(' '), capped || problems.length > 0 || !!offBranch);
   const lists = openScan(scan);
   if (wait) await lists;
   return null;
@@ -957,9 +990,9 @@ function openScan(scan) {
 const MAX_PULLED = 20;
 const pulled = [];  // newest first
 const normUrl = url => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
-const scanName = s => `${s.repo}${s.folder ? '/' + s.folder : ''}`;
+const scanName = s => `${s.repo}${s.folder ? '/' + s.folder : ''}${s.branch ? ` @ ${s.branch}` : ''}`;
 function remember(scan) {
-  const same = s => normUrl(s.cfg.baseUrl) === normUrl(scan.cfg.baseUrl) && Family.sameRepo(s, scan) && s.folder === scan.folder;
+  const same = s => normUrl(s.cfg.baseUrl) === normUrl(scan.cfg.baseUrl) && Family.sameRepo(s, scan) && s.folder === scan.folder && (s.branch || '') === (scan.branch || '');
   const at = pulled.findIndex(same);
   if (at >= 0) pulled.splice(at, 1);
   pulled.unshift(scan);
@@ -1237,7 +1270,8 @@ function readNamed(scan, file, conn) {
 }
 function browseUrlOf(scan, file) {
   const w = Family.locate(file, scan);
-  try { return Loc.resolveLocation(w.path, { ...scan.cfg, project: w.project, repo: w.repo }).browseUrl; } catch { return ''; }
+  // A file of a base: on its default branch (only this repository is scanned on the Branch).
+  try { return Loc.resolveLocation(w.path, { ...scan.cfg, project: w.project, repo: w.repo, ...(Family.sameRepo(w, scan) ? {} : { branch: '' }) }).browseUrl; } catch { return ''; }
 }
 const plainPath = file => Family.locate(file, {}).path;
 
