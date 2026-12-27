@@ -1419,18 +1419,25 @@ const apiFileList = methodList('af', 'api/*Api.java', [
   { copy: [['Response', r => r.returns]], html: r => `<code>${esc(r.returns)}</code>` },
 ], async (file, text) => { const src = await text(file); return src == null ? null : Java.declaredMethods(src); });
 
+// The RequestMapping column: the class's @RequestMapping path(s), the part every method's path starts with.
 // The PostMapping column: the path; of another mapping (GET, …) with its HTTP method before it.
 // The Handler column: its name and kind (Command, Multipart), and below it the other attributes (validator, type).
+// (The validator has its own column.)
 const handlerHtml = h => `<div title="${esc(h.text)}"><code><b>${esc(h.handler) || '(no name)'}</b></code>${h.kind ? ` <span class="rf-tag">${esc(h.kind)}</span>` : ''}` +
-  `${h.more.map(([k, v]) => `<div class="handler-more">${esc(k)}: <code>${esc(v)}</code></div>`).join('')}</div>`;
+  `${h.more.filter(([k]) => k !== 'validator').map(([k, v]) => `<div class="handler-more">${esc(k)}: <code>${esc(v)}</code></div>`).join('')}</div>`;
 const handlerText = part => r => r.handlers.map(part).filter(Boolean).join('; ');
+const requestMappingOf = r => (r.requestMapping ? r.requestMapping.paths.map(p => p || '(empty)').join(', ') : '');
 const postMappingOf = r => (r.mapping ? r.mapping.paths.map(p => (r.mapping.methods.includes('POST') ? '' : `${r.mapping.methods.join(', ')} `) + (p || '(empty)')).join(', ') : '');
 const controllerFileList = methodList('cf', 'api/*ApiController.java', [
   {
     copy: [['Handler', handlerText(h => h.handler)], ['Handler kind', handlerText(h => h.kind)],
-      ['Validator', handlerText(h => h.more.filter(([k]) => k === 'validator').map(x => x[1]).join(', '))],
       ['Other', handlerText(h => h.more.filter(([k]) => k !== 'validator').map(x => x.join(': ')).join(', '))]],
     html: r => r.handlers.map(handlerHtml).join('') || noValue('No @CommandHandler, @MultipartHandler or other @…Handler'),
+  },
+  {
+    copy: [['RequestMapping', requestMappingOf]],
+    html: r => (r.requestMapping ? `<code>${esc(requestMappingOf(r))}</code>` +
+      (r.requestMapping.from ? ` <span class="rf-tag" title="The @RequestMapping is written on ${esc(r.requestMapping.from)}">from ${esc(r.requestMapping.from)}</span>` : '') : noValue('No @RequestMapping on the class')),
   },
   {
     copy: [['PostMapping', postMappingOf]],
@@ -1438,8 +1445,13 @@ const controllerFileList = methodList('cf', 'api/*ApiController.java', [
       (r.mapping.from ? ` <span class="rf-tag" title="The mapping is written on ${esc(r.mapping.from)}">from ${esc(r.mapping.from)}</span>` : '') : noValue('No mapping')),
   },
   {
-    copy: [['Command file', r => (r.command ? r.command.files.map(plainPath).join(', ') : '')], ['Command found by', r => (r.command ? COMMAND_BY[r.command.files.length ? r.command.by : 'none'] : '')]],
+    copy: [['Command', r => (r.command ? r.command.files.map(plainPath).join(', ') : '')], ['Command found by', r => (r.command ? COMMAND_BY[r.command.files.length ? r.command.by : 'none'] : '')]],
     html: r => commandCell(r),
+  },
+  {
+    copy: [['Validator', r => (r.validator ? r.validator.name : '')], ['Validator file', r => (r.validator ? r.validator.files.map(plainPath).join(', ') : '')],
+      ['Validator found by', r => (r.validator ? COMMAND_BY[r.validator.files.length ? r.validator.by : 'none'] : '')]],
+    html: r => validatorCell(r),
   },
 ], (file, text, mapper) => mapper.controllerMethods(file));
 
@@ -1488,12 +1500,26 @@ async function attachCommands(scan, rows, conn) {
   for (const p of scan.names) if (p.endsWith('.java')) { const n = p.split('/').pop(); byName.set(n, [...(byName.get(n) || []), p]); }
   for (const r of rows) {
     const main = Java.mainHandler(r.handlers);
-    if (main) r.command = { ...handlerTargets(beans, byName, r.file, main.handler), name: main.handler };
+    if (!main) continue;
+    r.command = { ...handlerTargets(beans, byName, r.file, main.handler), name: main.handler };
+    // The validator named by the handler (validator = "…"): looked up the same way, by @Component, else by class name.
+    const validator = (main.more.find(([k]) => k === 'validator') || [])[1];
+    if (validator) r.validator = { ...handlerTargets(beans, byName, r.file, validator), name: validator };
   }
+}
+// The Validator column: the class the handler's validator names, with the name as written above it when it differs.
+function validatorCell(r) {
+  if (!r.validator) return noValue('The handler names no validator');
+  const v = r.validator;
+  const shown = v.files.length && Java.handlerClass(v.name) === v.files[0].split('/').pop().replace(/\.java$/, '') ? '' : `<code>${esc(v.name)}</code><br>`;
+  return shown + fileCell(v);
 }
 function commandCell(r) {
   if (!r.command) return noValue('No @CommandHandler or @MultipartHandler');
-  const c = r.command;
+  return fileCell(r.command);
+}
+// The file(s) a handler name leads to (Command or Validator), linked, with how they were found.
+function fileCell(c) {
   if (!c.files.length) {
     const cls = Java.handlerClass(c.name);
     return `<span class="none" title="No class has @Component(&quot;${esc(c.name)}&quot;)${cls ? `, and no file is named ${esc(cls)}.java` : ''}">not found</span>`;

@@ -253,15 +253,18 @@ function createMapper({ files, read }) {
       const method = file.methods.find(x => x.nameAt === d.nameAt);
       let mapping = null;
       let bases = null;
+      let basesFrom = '';
       for (const r of [ref, ...await parentsOf(ref)]) {
         const t = r === ref ? ref.type : (await mapped(r.file)).find(x => x.qualified === r.type.qualified);
-        bases = bases || t.bases;
+        if (!bases && t.bases) { bases = t.bases; basesFrom = r === ref ? '' : t.name; }
         const own = r === ref ? method : sameMethod(methodsOf(r), method);
         const m = !mapping && own && t.mapped.find(x => x.methodName === own.name && own.startLine <= x.declLine && x.declLine <= own.endLine);
         if (m) mapping = { methods: m.methods, paths: m.paths, from: r === ref ? '' : t.name };
       }
       if (mapping) mapping.full = Java.joinPaths(bases, mapping.paths);
-      out.push({ ...d, supers: ref.type.supers, handlers: handlers.filter(x => x.from <= d.nameAt && d.nameAt < x.to).map(({ from, to, ...h }) => h), mapping });
+      // requestMapping: the class's @RequestMapping paths (else a parent's: from), or null.
+      const requestMapping = bases ? { paths: bases, from: basesFrom } : null;
+      out.push({ ...d, supers: ref.type.supers, handlers: handlers.filter(x => x.from <= d.nameAt && d.nameAt < x.to).map(({ from, to, ...h }) => h), mapping, requestMapping });
     }
     return out;
   }

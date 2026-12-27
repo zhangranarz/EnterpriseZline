@@ -2073,6 +2073,17 @@ test('the methods of a Controller file, with handler and mapping', async () => {
     ['all', 20, '', ['POST', '', '/payments', '']],
     ['plain', 21, '', null],
   ]);
+  // The class's @RequestMapping, on every row (also those without a mapping of their own).
+  assert.deepStrictEqual([...new Set(rows.map(r => JSON.stringify(r.requestMapping)))], [JSON.stringify({ paths: ['/payments'], from: '' })]);
+  // Written on a parent class: from it.
+  const more = {
+    [`${P}Base.java`]: 'package com.api;\n@RequestMapping("/v1")\npublic class Base { }',
+    [`${P}Child.java`]: 'package com.api;\npublic class Child extends Base {\n  @GetMapping("/x") public String x() { return ""; }\n}',
+    [`${P}Plain.java`]: 'package com.api;\npublic class Plain {\n  @GetMapping("/y") public String y() { return ""; }\n}',
+  };
+  const m2 = createMapper({ files: Object.keys(more), read: async p => more[p] ?? null });
+  assert.deepStrictEqual((await m2.controllerMethods(`${P}Child.java`))[0].requestMapping, { paths: ['/v1'], from: 'Base' });
+  assert.strictEqual((await m2.controllerMethods(`${P}Plain.java`))[0].requestMapping, null);
   assert.strictEqual(await mapper.controllerMethods('gone.java'), null);
 });
 
