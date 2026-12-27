@@ -1926,7 +1926,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing, processor, processors', takes: ['Command', 'Processor'],
+    key: 'processing', label: 'Processing', group: 'endpoints', folders: 'processing, processor, processors', takes: ['Command', 'Processor'],
     about: 'The classes that run a step of the business flow: their methods and what they use',
     head: ['Class', 'Component', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: (info, text) => [classRow(info, { component: componentOfClass(info, text), methods: methodsOf(info).map(sig), uses: info.uses })],
@@ -2240,7 +2240,7 @@ const layerLists = LAYERS.map(layerList);
 // Controller first (a new key: the choice saved when API File came first is not used).
 store.remove('epSub');
 innerTabs('ep-subtabs', 'eps-result', 'endpointsSub', 'controller');
-innerTabs('cm-subtabs', 'cm-result', 'cmSub', 'processing');
+innerTabs('cm-subtabs', 'cm-result', 'cmSub', 'service');
 // The count of Endpoints and Components: the counts on their sub-sub-tabs added up ("…" while one is reading).
 function groupCounts() {
   for (const [row, id] of [['ep-subtabs', 'sub-endpoints-count'], ['cm-subtabs', 'sub-components-count']]) {
