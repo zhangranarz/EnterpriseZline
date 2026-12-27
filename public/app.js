@@ -1430,9 +1430,11 @@ function methodList(prefix, folders, columns, read, order = null) {
 const noValue = title => `<span class="none" title="${title}">—</span>`;
 const requestOf = r => r.types.join(', ');
 const apiFileList = methodList('af', 'api/*Api.java', [
-  { copy: [['Request', requestOf]], html: r => (r.types.length ? `<code>${esc(requestOf(r))}</code>` : noValue('No parameters')) },
-  { copy: [['Response', r => r.returns]], html: r => `<code>${esc(r.returns)}</code>` },
-], async (file, text) => { const src = await text(file); return src == null ? null : Java.declaredMethods(src); });
+  { key: 'request', copy: [['Request', requestOf]], html: r => (r.types.length ? `<code>${esc(requestOf(r))}</code>` : noValue('No parameters')) },
+  { key: 'response', copy: [['Response', r => r.returns]], html: r => `<code>${esc(r.returns)}</code>` },
+], async (file, text) => { const src = await text(file); return src == null ? null : Java.declaredMethods(src); },
+// On screen: the file first, as in the Controller list.
+['file', 'country', 'method', 'request', 'response', 'path']);
 
 // The RequestMapping column: the class's @RequestMapping path(s), the part every method's path starts with.
 // The PostMapping column: the path; of another mapping (GET, …) with its HTTP method before it.
