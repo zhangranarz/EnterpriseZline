@@ -1689,6 +1689,14 @@ function methodRows(prefix, family) {
   return { mine: rows.filter(x => x.level < family.length), others: rows.filter(x => x.level >= family.length) };
 }
 
+// The Processing list (Endpoints › Processing), saved the same way (prIndex): Enterprise Trace › Processing finds the class whose
+// @Component is the API path as a bean name in it.
+function saveProcessingIndex(scan, rows) {
+  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, branch: scan.branch || '', at: Date.now(),
+    rows: rows.map(r => ({ name: r.name, fqcn: r.fqcn, component: r.component, file: r.file, line: r.line })) };
+  return saveIndex(indexKey('pr', scan.cfg.baseUrl, scan.project, scan.repo), data);
+}
+
 // The Util list, saved the same way (Util index).
 // name is null for a class without @Component; all: false/missing = saved before those were kept.
 const componentIndexKey = indexKey;
@@ -2214,6 +2222,7 @@ function layerList(def) {
     const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
     self.rows.sort((a, b) => byText(a.name, b.name) || byText(a.file, b.file) || (a.line || 0) - (b.line || 0));
     draw();
+    if (def.key === 'processing') saveProcessingIndex(scan, self.rows);
     $(prefix + '-table').hidden = !self.rows.length;
     $(prefix + '-copy').hidden = !self.rows.length;
     $(prefix + '-state').textContent = `${self.files} file${self.files === 1 ? '' : 's'}${def.count ? ', ' + def.count(self.rows) : ''}`;
@@ -2721,6 +2730,40 @@ function methodForPath(api) {
   };
 }
 
+// ---- Enterprise Trace › Processing: the class whose @Component is the API path as a bean name (/orders/hold -> orders.hold), from
+// the saved Processing list (Repository › Endpoints › Processing), and its execute() method ----
+const PROCESSING_METHOD = 'execute';
+// The bean names an API path gives, the longest first: /spl/orders/hold -> spl.orders.hold, orders.hold (a context path in front
+// is left out). At least two words, unless the path has only one.
+function beanNamesOf(path) {
+  const segs = Java.normaliseApi(path).split('/').filter(Boolean);
+  const min = Math.min(2, segs.length);
+  return Array.from({ length: Math.max(0, segs.length - min + 1) }, (_, i) => segs.slice(i).join('.'));
+}
+// The Processing list's class for an API path: { row, bean }, { several, bean } or { html } (why none). where: { project, repo }.
+// The repository's own rows before its bases'; then the files for the API's country, then the regional ones; then the nearest repository.
+function processingFor(path, where) {
+  if (!path) return { html: `No API path: type one (e.g. <code>/orders/submit</code>), or an API method the Controller list maps to one.` };
+  const list = methodRows('pr', familyFor(where));
+  if (!list) return { html: `No Processing list was made yet: pull <code>${esc(where.repo)}</code> in the Repository tab first (Endpoints › Processing).` };
+  const codes = countryCodes();
+  const code = apiCode();
+  const rank = r => Country.folderRank(plainPath(r.file), code, codes);
+  const names = beanNamesOf(path);
+  for (const bean of names) {
+    for (const rows of [list.mine, list.others]) {
+      let hits = [...new Map(rows.filter(r => r.component && r.component.name === bean).map(r => [`${r.project}/${r.repo}/${r.file}`, r])).values()];
+      if (!hits.length) continue;
+      const low = Math.min(...hits.map(rank));
+      hits = hits.filter(r => rank(r) === low);
+      const level = Math.min(...hits.map(r => r.level || 0));
+      hits = hits.filter(r => (r.level || 0) === level);
+      return hits.length === 1 ? { row: hits[0], bean } : { several: hits, bean };
+    }
+  }
+  return { html: `No class in Repository › Processing has @Component(${names.map(b => `"${esc(b)}"`).join(' or ')}), from the API path <code>${esc(Java.normaliseApi(path))}</code>.` };
+}
+
 // The Controller list of a Controller file made on another branch than the file was pulled from: a sentence saying so, else ''.
 function listBranchNote(at) {
   const row = at && controllerRows(at)[0];
@@ -2792,7 +2835,7 @@ $('api').addEventListener('input', () => { $('find-ep-result').hidden = true; })
 
 // ---- Pull the files and follow API method -> API -> Controller -> Command ----
 
-const FILE_ORDER = ['api', 'controller', 'command', 'validator'];
+const FILE_ORDER = ['api', 'controller', 'command', 'validator', 'processing'];
 let view = null;  // { files, flows, selected, panes, whole }
 
 // Pulls one file from Bitbucket: c.url is a file URL or a path inside cfg's project and repository.
@@ -2854,7 +2897,11 @@ $('form').addEventListener('submit', async e => {
   }
   const chosen = parts.flatMap(p => p.fileUrls()).filter(c => c.part.key !== 'repoScan');
   if (pathNote && !method) showFindResult(`<div class="find-route">${pathNote}</div>`, true);
-  if (!chosen.length && !method) {
+  // An API path no Controller method is mapped to: still traced when the Processing list has its class (Enterprise Trace › Processing).
+  const apictlBox = parts.find(p => p.key === 'apictl');
+  const processingOnly = !chosen.length && !method && isApiPath(typed) && apictlBox.$('repo').value.trim()
+    && !!processingFor(Java.normaliseApi(typed), { project: apictlBox.$('project').value.trim(), repo: apictlBox.$('repo').value.trim() }).row;
+  if (!chosen.length && !method && !processingOnly) {
     $('result').hidden = true;  // the result of the API before no longer applies
     view = null;
     setStatus(isApiPath(typed) ? 'No method found for this API path (see the message under it).' : 'Type the API method or path, or fill in the API File or Controller File.', true);
@@ -2953,12 +3000,34 @@ $('form').addEventListener('submit', async e => {
       await Promise.all(vNames.map(async n => { validators[n] = await findV(n); }));
     }
 
-    const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h)), ...Object.values(validators)];
+    // The Processing class of the API path (Enterprise Trace › Processing): by the path typed, else by the path the Controller list
+    // gives the method. The file pulled for the Command is used again when it is the same.
+    const extra = [];
+    const processing = await (async () => {
+      const box = parts.find(p => p.key === 'apictl');
+      const where = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
+      const ctl = byKey.controller;
+      const ctlRow = !isApiPath(typed) && method && ctl && ctl.loc ? controllerRows(ctl.loc).find(r => r.name === method) : null;
+      const path = isApiPath(typed) ? Java.normaliseApi(typed) : (ctlRow && (ctlRow.paths || [])[0]) || '';
+      if (!where.repo) return { path, html: 'Pick the Project and Repository of the APIController box to look up the Processing class.' };
+      const found = { ...processingFor(path, where), path, fromMethod: !isApiPath(typed) && !!path };
+      if (!found.row) return found;
+      const r = found.row;
+      setStatus(`Pulling the Processing class of ${path}…`);
+      const same = Object.values(handlers).find(h => h && h.loc && h.content != null && Family.sameRepo(h.loc, r) && h.loc.path === r.file);
+      const file = same ? { ...same, key: 'processing', label: 'Processing' }
+        : await pull({ key: 'processing', label: 'Processing', url: r.file }, { ...conn, project: r.project, repo: r.repo, branch: Family.sameRepo(r, where) ? box.ref() : '' });
+      if (!same) extra.push(file);
+      const methods = file.content != null ? Java.findMethods(file.content).filter(m => m.name === PROCESSING_METHOD) : [];
+      return { ...found, file, ranges: methods.map(m => [m.startLine, m.endLine]), marks: methods.map(m => m.declLine) };
+    })();
+
+    const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h)), ...Object.values(validators), ...extra];
     const ok = all.filter(r => r.content != null);
     if (ok.some(r => !r.offline)) loggedIn = true;
     if (all.some(r => r.status === 401)) loggedIn = false;
     updateState();
-    render(results, method, handlers, validators, via);
+    render(results, method, handlers, validators, via, processing);
     const failed = all.filter(r => r.error);
     if (!all.length) setStatus('Nothing pulled: no API or Controller file was filled in or found for this method (see the message under it).', true);
     else setStatus(copyNote(all) + (failed.length
@@ -2971,7 +3040,7 @@ $('form').addEventListener('submit', async e => {
 
 // handlers, validators: the Command and Validator files pulled for the handlers, by name. via: how an API path led to the
 // method ({ path, http, match }), or null.
-function render(results, method, handlers = {}, validators = {}, via = null) {
+function render(results, method, handlers = {}, validators = {}, via = null, processing = null) {
   const files = Object.fromEntries(results.map(r => [r.key, r]));
   const src = k => (files[k] && files[k].content != null ? files[k].content : null);
   const flows = Java.traceMethod({
@@ -3019,9 +3088,11 @@ function render(results, method, handlers = {}, validators = {}, via = null) {
   const codes = countryCodes();
   const code = apiCode();
   const graph = Diagram.methodGraph({ rows: flows.rows, method });
-  view = { files, flows, graph, method, code, selected: 0, panes: {}, whole: {} };
+  view = { files, flows, graph, method, code, selected: 0, panes: {}, whole: {}, processing };
   $('result').hidden = false;
   showEc(store.get('ecTab') || 'process');
+  // Only a Processing class (an API path no Controller method is mapped to): its tab.
+  if (!flows.rows.length && processing && processing.file) showEc('processing');
 
   const none = '<span class="none">—</span>';
   const notPulled = '<span class="none">not pulled</span>';
@@ -3080,21 +3151,26 @@ function render(results, method, handlers = {}, validators = {}, via = null) {
   // Each code pane goes in its slot in the sub-tabs (API, Controller, Command).
   for (const slot of document.querySelectorAll('#result .ec-slot')) slot.innerHTML = '';
   for (const key of FILE_ORDER) {
-    if (!files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto)) && !(key === 'validator' && flows.rows.some(r => r.validatorAuto))) continue;
+    if (key === 'processing' ? !(processing && processing.file) : !files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto)) && !(key === 'validator' && flows.rows.some(r => r.validatorAuto))) continue;
     const pane = $('pane-template').content.firstElementChild.cloneNode(true);
     pane.dataset.pane = key;
     $('slot-' + key).append(pane);
     view.panes[key] = pane;
   }
+  // Processing without a class: why (no path, no list, no such @Component, several).
+  const p = processing || {};
+  $('processing-empty').innerHTML = p.several
+    ? `${p.several.length} classes in Repository › Processing have @Component("${esc(p.bean)}") (from <code>${esc(p.path)}</code>), so none was chosen: ${p.several.slice(0, 8).map(r => `<code>${esc(r.file.split('/').pop())}</code> ${folderTag(plainPath(r.file), code)}`.trim()).join(', ')}.`
+    : p.html || 'No Processing class was looked up.';
   select(0);
 }
 
 // ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), APIController (API, Controller, Command).
 // The choices are remembered in this browser. ----
 
-const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command', 'validator'] };
+const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command', 'validator'], processing: ['processing'] };
 // Where each code pane is: [sub-tab, sub-sub-tab].
-const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'], validator: ['apictl', 'validator'] };
+const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'], validator: ['apictl', 'validator'], processing: ['processing', 'processing'] };
 
 function showEc(sub, subsub, focus = false) {
   if (!EC_SUBS[sub]) sub = 'process';
@@ -3226,6 +3302,8 @@ function mergeRanges(list) {
 
 // The line ranges and highlighted lines of a row in one pane.
 function rowParts(key, row) {
+  // Processing: its execute() method (the same for every row: it is found by the API path).
+  if (key === 'processing') return { ranges: (view.processing && view.processing.ranges) || [], marks: (view.processing && view.processing.marks) || [] };
   if (!row) return { ranges: [], marks: [] };
   // A Command named by @CommandHandler: the whole class, its declaration marked.
   if (key === 'command' && row.commandAuto) return { ranges: [], marks: [row.commandAuto.classLine] };
@@ -3247,6 +3325,7 @@ function rowParts(key, row) {
 // The file a pane shows for the selected row: the Command named by its @CommandHandler, if any.
 function paneFile(key) {
   const row = view.flows.rows[view.selected];
+  if (key === 'processing') return view.processing && view.processing.file;
   if (key === 'command' && row && row.commandAuto) return row.commandAuto;
   if (key === 'validator') return row && row.validatorAuto ? { ...row.validatorAuto, label: 'Validator' } : null;
   return view.files[key];
@@ -3291,7 +3370,10 @@ function drawPane(key) {
   const { ranges, marks } = rowParts(key, row);
   const whole = view.whole[key] || !ranges.length;
   msg.className = 'pane-msg note';
-  msg.textContent = key === 'command' && row && row.commandAuto
+  const pr = view.processing;
+  msg.textContent = key === 'processing' && pr
+    ? `From the API path ${pr.path}${pr.fromMethod ? ` (the mapping of ${view.method}() in the Controller list)` : ''}: the class with @Component("${pr.bean}")${ranges.length ? `, its ${PROCESSING_METHOD}() method` : `. It has no ${PROCESSING_METHOD}() method: the whole class`}.`
+    : key === 'command' && row && row.commandAuto
     ? `From @${row.commandAuto.handler.kind}Handler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
     : key === 'validator' && row && row.validatorAuto
       ? `From validator = "${row.validatorAuto.name}" of @${row.validatorAuto.handler.kind}Handler on ${row.validatorAuto.handler.method}() in the Controller: the whole class.`

@@ -60,10 +60,11 @@
       </form>
 
       <section id="result" hidden>
-        <!-- Results in sub-tabs (Process, APIController), some with sub-sub-tabs; the code panes go in their slots -->
+        <!-- Results in sub-tabs (Process, APIController, Processing), some with sub-sub-tabs; the code panes go in their slots -->
         <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise Trace results">
           <button type="button" class="subtab" role="tab" data-ec="process" aria-controls="ec-process" aria-selected="false" tabindex="-1">Process</button>
           <button type="button" class="subtab" role="tab" data-ec="apictl" aria-controls="ec-apictl" aria-selected="false" tabindex="-1">APIController</button>
+          <button type="button" class="subtab" role="tab" data-ec="processing" aria-controls="ec-processing" aria-selected="false" tabindex="-1">Processing</button>
         </div>
         <div class="ec-sub" id="ec-process" data-ec="process" role="tabpanel">
           <div class="subtabs subsubtabs" role="tablist" aria-label="process">
@@ -113,6 +114,13 @@
           <div class="ec-subsub" id="ec-apictl-validator" data-ecsub="validator" role="tabpanel">
             <div class="ec-slot" id="slot-validator"></div>
             <p class="note ec-empty">No Validator: no handler names one (validator = "…"), or it was not found.</p>
+          </div>
+        </div>
+        <!-- Processing: the class whose @Component is the API path as a bean name (Repository › Endpoints › Processing), its execute() -->
+        <div class="ec-sub" id="ec-processing" data-ec="processing" role="tabpanel">
+          <div class="ec-subsub" id="ec-processing-processing" data-ecsub="processing">
+            <div class="ec-slot" id="slot-processing"></div>
+            <p class="note ec-empty" id="processing-empty">No Processing class was looked up.</p>
           </div>
         </div>
       </section>
