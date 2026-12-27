@@ -63,8 +63,7 @@ const DEFAULT = [
   '# A Helper under a folder mapper is a Mapper[Helper] (before the Helper ending, which is Utils)',
   'Mapper[Helper]=mapper/**/*Helper.java',
   'Utils=*Helper.java',
-  'Constants=*Constants.java',
-  'Constant=*Constant.java',
+  'Constants=*Constants.java, *Constant.java',
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
@@ -118,8 +117,7 @@ const DEFAULT = [
   'Strategy=*Strategy*.java',
   'Event=*Event*.java',
   'Utils=*Helper*.java',
-  'Constants=*Constants*.java',
-  'Constant=*Constant*.java',
+  'Constants=*Constants*.java, *Constant*.java',
   'Integration=*Client*.java',
   'Repo=*Repository*.java',
   'Config=*Properties*.java',
@@ -190,8 +188,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '5a5162d2';
+const DEFAULT_HASH = '9b22fe4e';
 const OLD_DEFAULTS = new Set([
+  '5a5162d2',
   '13dd4d26',
   '3a800342',
   '842e79f0',

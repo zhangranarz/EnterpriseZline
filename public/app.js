@@ -2016,7 +2016,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.beans.map(b => `${b.name} (${b.type})`).join('; '), r.keys.map(k => k.text).join(', ')],
   },
   {
-    key: 'constants', label: 'Constants', group: 'components', folders: 'constants, constant', takes: ['Constants', 'Constant'],
+    key: 'constants', label: 'Constants', group: 'components', folders: 'constants, constant', takes: ['Constants'],
     about: 'The constants and enum values, one row each',
     head: ['Class', 'Constant', 'Value', 'Java file', 'File path'],
     read: info => {
@@ -2310,7 +2310,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { endpoint: ['Endpoint'], router: ['Router'], validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'],
+const LAYER_NATURES = { endpoint: ['Endpoint'], router: ['Router'], validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants'],
   web: ['Filter', 'Interceptor', 'Aspect', 'Handler', 'Exception'], messaging: ['Listener', 'Producer', 'Consumer', 'Event', 'Job'],
   support: ['Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'], templates: ['Template'] };
 const repoLists = () => [
