@@ -70,7 +70,7 @@ const DEFAULT = [
   'Repo=*Repository.java',
   'Config=*Properties.java',
   '# Data: the classes that hold data, for the API or the database',
-  'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Enums.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java',
+  'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Enums.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java, *Status.java, *Message.java',
   '# MyBatis mapper XML by its name',
   'Mapper[XML]=*Mapper.xml, *Dao.xml, *DAO.xml',
   '# 2) A name that no ending above fits: by a word in it, in the same order (PaymentControllerV2.java is a Controller, OrderDAOWrapper.java a DAO).',
@@ -125,7 +125,7 @@ const DEFAULT = [
   'Integration=*Client*.java',
   'Repo=*Repository*.java',
   'Config=*Properties*.java',
-  'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Enums*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java',
+  'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Enums*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java, *Status*.java, *Message*.java',
   '# 3) Only then by folder: a file that no name rule above fits, by the folder it is in or one of the folders above it (the nearest wins)',
   'CI=.github/workflows/*.yml, .github/workflows/*.yaml',
   'Swagger=api/**/*.yml, api/**/*.yaml',
@@ -153,11 +153,12 @@ const DEFAULT = [
   'Router=router/**/*.java, routers/**/*.java',
   '# Any other .java file under a folder listener or listeners (any depth, also its subfolders): Listener',
   'Listener=listener/**/*.java, listeners/**/*.java',
-  '# Any other .java file under a folder vo, model, entity/entities or enum/enums (any depth, also its subfolders): Data',
+  '# Any other .java file under a folder vo, model, entity/entities, enum/enums or request/response/req/res/reqres (any depth, also its subfolders): Data',
   'Data=vo/**/*.java',
   'Data=model/**/*.java',
   'Data=entity/**/*.java, entities/**/*.java',
   'Data=enum/**/*.java, enums/**/*.java',
+  'Data=request/**/*.java, response/**/*.java, req/**/*.java, res/**/*.java, reqres/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
   'DAO=dao/**/*.java',
   '# Any other .java file under a folder util or utils (any depth, also its subfolders): Utils',
@@ -191,8 +192,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '88771c6f';
+const DEFAULT_HASH = '0dde8f70';
 const OLD_DEFAULTS = new Set([
+  '88771c6f',
   '5f967a99',
   '2dc9d7c7',
   '57559a30',
