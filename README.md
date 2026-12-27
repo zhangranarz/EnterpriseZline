@@ -100,7 +100,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | DAOImpl, DAO, Mapper | ending in `DAOImpl`, `DAO`, `Mapper` |
 | Repo | ending in `Repo` |
 | Command, ServiceImpl, Service | ending in `Command`, `ServiceImpl` (checked before `Service`), `Service` |
-| Utils, Publisher, Generator, Processor, Exception, Setup, Handler, Builder, Template, Endpoint | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler`, `Builder`, `Template`, `Endpoint` (a `.java` file; `.vm` and `.ftl` files are Template by their type) |
+| Utils, Publisher, Generator, Processor, Exception, Setup, Handler, Builder, Template, Endpoint, Router | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler`, `Builder`, `Template`, `Endpoint`, `Router` (a `.java` file; `.vm` and `.ftl` files are Template by their type) |
 | Constants, Constant, Integration, Repo, Config | ending in `Constants`; `Constant`; `Client`; `Repository`; `Properties` |
 | DAO | any other `.java` file with `DAO` (or `Dao`) starting a word in its name: `TranDAOBase.java`, `OrderDaoBase.java` (before the Data endings; `DaoUtil.java` is Utils, `DAOException.java` Exception) |
 | Data | the classes that hold data, for the API or the database: ending in `Details`, `Detail` or `Dtl`; `Dto` or `Enum`; `Request`, `RequestBody` or `Req`; `Response`, `ResponseBody` or `Res`; `Info` or `Information`; `VO`; `Entity`, `Feature`, `Group` or `Base` (`PayReq.java` and `PayRes.java`, not `Prereq.java` or `Pres.java`) |
@@ -112,6 +112,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Validator | any other `.java` file under a folder `validator` or `validators`, also in its subfolders: `api/validator/OrderRules.java`, `validator/sub/AmountCheck.java` (a name with its own rule keeps it: `validator/OrderRequest.java` is Data) |
 | Config | any other `.java` file under a folder `config` or `configuration`, also in its subfolders: `config/WebSecurity.java`, `config/db/PoolSetting.java`, `integration/config/PayBeans.java` (a name with its own rule keeps it: `config/DbSetup.java` is Setup) |
 | Constants | any other `.java` file under a folder `constants` or `constant`, also in its subfolders: `constants/OrderStatus.java`, `constant/sub/ErrorCodes.java` (a name with its own rule keeps it: `constants/AppConstant.java` is Constant) |
+| Router | any other `.java` file under a folder `router` or `routers`, also in its subfolders: `router/OrderRoutes.java`, `router/sub/X.java` |
 | Listener | any other `.java` file under a folder `listener` or `listeners`, also in its subfolders: `listener/OrderListener.java`, `listener/kafka/PayEvents.java` |
 | Mapper[Helper] | a `.java` file ending in `Helper` under a folder `mapper`, at any depth: `data/mapper/OrderHelper.java` (a `Helper` elsewhere gets its folder's `[NA]` name) |
 | Data | any other `.java` file under a folder `vo`, `model`, `entity` or `entities`, at any depth: `vo/EvaTransa.java`, `model/payment/Card.java`, `entity/TranRec.java` (a nearer folder with its own rule wins: `entity/dao/X.java` is DAO) |
