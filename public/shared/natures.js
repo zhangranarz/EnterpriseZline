@@ -59,6 +59,8 @@ const DEFAULT = [
   'Validator=validator/**/*.java, validators/**/*.java',
   '# Any other .java file under a folder config or configuration (any depth, also its subfolders): Config',
   'Config=config/**/*.java, configuration/**/*.java',
+  '# Any other .java file under a folder constants or constant (any depth, also its subfolders): Constants',
+  'Constants=constants/**/*.java, constant/**/*.java',
   '# A .java file ending in Helper under a folder mapper (any depth): Mapper[Helper]',
   'Mapper[Helper]=mapper/**/*Helper.java',
   '# Any other .java file under a folder vo, model (also its subfolders) or entity/entities (any depth): Data',
@@ -98,8 +100,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = 'b5bef96f';
+const DEFAULT_HASH = 'cc886565';
 const OLD_DEFAULTS = new Set([
+  'b5bef96f',
   '4143bfbb',
   '0d901005',
   'd0a3e333',
