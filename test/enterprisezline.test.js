@@ -2354,6 +2354,39 @@ public class OrderService extends Base<String> implements OrderApi, Serializable
   assert.deepEqual(Layers.constantsOf(c).map(x => `${x.name}=${x.value}`), ['NAME="a{b}"']);
 });
 
+test('DB Config: the parameters read from a database table, by the Java call and by the SQL', () => {
+  const D = require('../public/shared/dbconfig');
+  const app = p => sample('enterprise-app/src/main/java/com/example/app/' + p);
+  const rows = D.DEFAULT_ROWS;
+  const short = list => list.map(x => `${x.kind} ${x.key || x.expr} ${x.usedAs} @${x.line} row${x.row}`);
+  assert.deepStrictEqual(short(D.findParams(app('constants/SystemParams.java'), 'constants/SystemParams.java', rows)),
+    ['call SYSTEM.MAX_COUNT MAX_COUNT @9 row0', 'call SYSTEM.TIMEOUT TIMEOUT @10 row0']);
+  assert.deepStrictEqual(short(D.findParams(app('utils/ParamUtil.java'), 'utils/ParamUtil.java', rows)),
+    ['sql PARAM_CODE = ?  @13 row0', 'sql SYSTEM.RETRY  @17 row0']);
+  // Not a call: in a comment, in a string, the method itself, another class's method of that name.
+  const src = `class A {
+  // ParamUtil.getParam("NO.COMMENT")
+  String s = "ParamUtil.getParam(\\"NO.STRING\\")";
+  String o = OtherUtil.getParam("NO.OTHER");
+  public static String getParam(String code) { return code; }
+  int n() { return paramUtil.getParam(Keys.LIMIT, "x").length(); }
+  String m = getParam(Unknown.KEY);
+}`;
+  assert.deepStrictEqual(short(D.findParams(src, 'x/A.java', rows, '', new Map([['Keys.LIMIT', 'SYSTEM.LIMIT']]))), ['call SYSTEM.LIMIT  @6 row0', 'call Unknown.KEY m @7 row0']);
+  assert.deepStrictEqual(D.stringConstants('class Keys { static final String LIMIT = "L"; }'), new Map([['LIMIT', 'L'], ['Keys.LIMIT', 'L']]));
+  // A row for a country fits the files of that country and those for none; a row with no country fits all.
+  const two = [{ ...rows[0], db: 'SG_DB', country: 'SG' }, { ...rows[0], db: 'VN_DB', country: 'vn' }];
+  const at = code => D.findParams('class B { String x = ParamUtil.getParam("K"); }', 'x/B.java', two, code).map(x => two[x.row].db);
+  assert.deepStrictEqual([at(''), at('SG'), at('VN'), at('TH')], [['SG_DB', 'VN_DB'], ['SG_DB'], ['VN_DB'], []]);
+  // MyBatis XML: the table in a statement, the key by a parameter.
+  assert.deepStrictEqual(short(D.findParams('<!-- FROM APP_PARAMS -->\n<select id="p">select PARAM_VALUE from app_params where param_code = #{code}</select>', 'm.xml', rows)), ['sql PARAM_CODE = #{code}  @2 row0']);
+  // The saved rows: cleaned; none saved -> the demo row; all removed -> none.
+  assert.deepStrictEqual(D.parseRows(''), rows);
+  assert.deepStrictEqual(D.parseRows('[]'), []);
+  assert.deepStrictEqual(D.parseRows([{ db: ' X ', table: 'T', extra: 1 }]), [{ db: 'X', country: '', table: 'T', column: '', value: '', call: '' }]);
+  assert.deepStrictEqual([D.callOf('ParamUtil.getParam'), D.callOf('getParam()'), D.callOf('a b')], [{ cls: 'ParamUtil', method: 'getParam' }, { cls: '', method: 'getParam' }, null]);
+});
+
 test('layers: constants, mapper XML, outbound calls and configuration of the demo repository', () => {
   const Layers = require('../public/shared/layers');
   const app = p => sample('enterprise-app/src/main/' + p);
