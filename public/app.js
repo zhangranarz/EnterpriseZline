@@ -1858,8 +1858,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'], byNatureAll: ['Command'],
-    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command file (a name ending in Command) in any folder, also one that another list shows, and every Processor file (a name ending in Processor) in any other folder that no other list\'s folders pick',
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'], byNatureAll: ['Command', 'Processor'],
+    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command and Processor file (a name ending in Command or Processor, or under a command or processor folder) in any folder, also one that another list shows',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
@@ -1874,8 +1874,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO', 'Mapper'],
-    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO and Mapper file (a name ending in DAO, Dao or Mapper) in any other folder that no other list\'s folders pick',
+    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO', 'Mapper', 'Mapper[XML]'], byNatureAll: ['DAO', 'Mapper', 'Mapper[XML]'],
+    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO, Mapper and Mapper[XML] file (a name ending in DAO, Dao or Mapper; a mapper XML) in any folder, also one that another list shows',
     head: ['Name', 'Type', 'Methods / SQL ids', 'Tables', 'File', 'File path'],
     read: (info, text, file) => {
       if (/\.xml$/i.test(file)) {
@@ -2133,7 +2133,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
@@ -2156,7 +2156,8 @@ const listsOfFile = (scan, path) => {
 const missedBy = (scan, path) => {
   const n = natureOfFile(scan, path);
   if (!n) return null;
-  const meant = repoLists().filter(l => l.natures.includes(n.name));
+  // An Api by its folder or a word (api/PaymentHelper.java) is not looked for in API File, which reads *Api.java names.
+  const meant = repoLists().filter(l => l.natures.includes(n.name) && !(l.key === 'af' && n.pattern !== '*Api.java'));
   const inLists = listsOfFile(scan, path).map(l => l.key);
   if (!meant.length || meant.some(l => inLists.includes(l.key))) return null;
   // Its own list first: a Util is offered the Util list, a Controller the Controller list.
