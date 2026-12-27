@@ -1412,7 +1412,10 @@ function methodList(prefix, folders, columns, read) {
       if (list) found.set(file, list);
     });
     if (run !== runs || repoScan !== scan) return;
-    rows = files.flatMap(r => (found.get(r.file) || []).map(m => ({ ...m, ...r })));
+    const listed = files.flatMap(r => (found.get(r.file) || []).map(m => ({ ...m, ...r })));
+    if (prefix === 'cf') await attachCommands(scan, listed, conn);
+    if (run !== runs || repoScan !== scan) return;
+    rows = listed;
     const saved = saveMethodIndex(prefix, scan, rows);
     draw();
     el('table').hidden = el('copy').hidden = !rows.length;
@@ -1472,7 +1475,71 @@ const controllerFileList = methodList('cf', 'api/*ApiController.java', [
     html: r => (r.mapping ? `<code title="Whole path: ${esc(r.mapping.full.join(', '))}">${esc(postMappingOf(r))}</code>` +
       (r.mapping.from ? ` <span class="rf-tag" title="The mapping is written on ${esc(r.mapping.from)}">from ${esc(r.mapping.from)}</span>` : '') : noValue('No mapping')),
   },
+  {
+    copy: [['Command file', r => (r.command ? r.command.files.map(plainPath).join(', ') : '')], ['Command found by', r => (r.command ? COMMAND_BY[r.command.files.length ? r.command.by : 'none'] : '')]],
+    html: r => commandCell(r),
+  },
 ], (file, text, mapper) => mapper.controllerMethods(file));
+
+// ---- The Command a Controller method's handler names: @CommandHandler(command = "orders.submit") ----
+// The bean of that name first (@Component("orders.submit"), also @Service, @Named, …; a class without a name
+// has Spring's default one, orderSubmitCommand), else the file of the class the name gives (handlerFiles: GetPaymentCommand.java,
+// in the Controller's folder without api + processing/impl first). Read from the files that can be a Command: their nature
+// (Command, Processor, Validator) in this repository, their name in its bases; once per scan.
+const BEAN_NATURES = new Set(['Command', 'Processor', 'Validator']);
+const COMMAND_BY = { component: 'by @Component', name: 'by class name', none: 'not found' };
+function beanIndex(scan, conn) {
+  if (scan.beans) return scan.beans;
+  const own = new Set(scan.files);
+  const nature = p => ((natureOfFile(scan, p) || {}).name || '');
+  const files = scan.names.filter(p => /\.java$/i.test(p) && !Loc.isTestFile(p) && (own.has(p) ? BEAN_NATURES.has(nature(p)) : /(Command|Processor|Validator)[^/]*\.java$/.test(p)));
+  scan.beans = (async () => {
+    const out = new Map();
+    const queue = files.slice(0, MAX_LIST_FILES);
+    await Promise.all(Array.from({ length: Math.min(LIST_PARALLEL, queue.length) }, async () => {
+      while (queue.length) {
+        const file = queue.shift();
+        const res = await readNamed(scan, file, conn);
+        if (res.error) continue;
+        for (const t of Java.componentTypes(res.content)) {
+          if (!t.component) continue;
+          if (!out.has(t.component.name)) out.set(t.component.name, []);
+          out.get(t.component.name).push({ file, cls: t.qualified, explicit: t.component.explicit });
+        }
+      }
+    }));
+    return out;
+  })();
+  return scan.beans;
+}
+// { files, by: 'component' | 'name' } for a handler name; files: [] when none is found.
+function handlerTargets(beans, byName, controllerFile, name) {
+  const beansNamed = beans.get(name) || [];
+  if (beansNamed.length) return { files: [...new Set(beansNamed.map(b => b.file))].slice(0, 30), by: 'component' };
+  const cls = Java.handlerClass(name);
+  return { files: cls ? Loc.handlerFiles(byName.get(`${cls}.java`) || [], controllerFile, cls).slice(0, 30) : [], by: 'name' };
+}
+async function attachCommands(scan, rows, conn) {
+  if (!rows.some(r => Java.mainHandler(r.handlers))) return;
+  const beans = await beanIndex(scan, conn);
+  const byName = new Map();
+  for (const p of scan.names) if (p.endsWith('.java')) { const n = p.split('/').pop(); byName.set(n, [...(byName.get(n) || []), p]); }
+  for (const r of rows) {
+    const main = Java.mainHandler(r.handlers);
+    if (main) r.command = { ...handlerTargets(beans, byName, r.file, main.handler), name: main.handler };
+  }
+}
+function commandCell(r) {
+  if (!r.command) return noValue('No @CommandHandler or @MultipartHandler');
+  const c = r.command;
+  if (!c.files.length) {
+    const cls = Java.handlerClass(c.name);
+    return `<span class="none" title="No class has @Component(&quot;${esc(c.name)}&quot;)${cls ? `, and no file is named ${esc(cls)}.java` : ''}">not found</span>`;
+  }
+  const tag = `<span class="rf-tag" title="${c.by === 'component' ? `The class with @Component(&quot;${esc(c.name)}&quot;)` : `No class has @Component(&quot;${esc(c.name)}&quot;): the file named ${esc(Java.handlerClass(c.name))}.java`}">${COMMAND_BY[c.by]}</span>`;
+  return c.files.slice(0, 5).map(f => `<a href="${esc(browseUrlOf(repoScan, f))}" target="_blank" rel="noopener" title="${esc(plainPath(f))}">${esc(f.split('/').pop())}</a>${folderTag(plainPath(f)) ? ' ' + folderTag(plainPath(f)) : ''}`).join('<br>') +
+    (c.files.length > 5 ? `<br><small>and ${c.files.length - 5} more</small>` : '') + ` ${tag}`;
+}
 
 // ---- The saved lists: each list remembered in this browser per Bitbucket URL and repository, under
 // enterprisezline.<prefix>Index:<url>|<project>/<repo>, so the Enterprise Trace tab can use it without scanning again ----
@@ -1503,7 +1570,7 @@ function saveMethodIndex(prefix, scan, rows) {
     const main = Java.mainHandler(r.handlers);
     if (!main) return { handler: null };
     const validator = (main.more.find(([k]) => k === 'validator') || [])[1];
-    return { handler: { kind: main.kind, handler: main.handler, validator }, ...fileOf(r.file, Java.handlerClass(main.handler)) };
+    return { handler: { kind: main.kind, handler: main.handler, validator }, ...(r.command && r.command.by === 'component' ? { commandFiles: r.command.files, commandBy: 'component' } : fileOf(r.file, Java.handlerClass(main.handler))) };
   };
   const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(),
     rows: rows.filter(r => !r.overridden).map(r => ({ type: r.type, name: r.name, line: r.line, file: r.file, supers: r.supers, ...(prefix === 'cf' ? handlersOf(r) : {}) })) };
@@ -1853,6 +1920,8 @@ const lineLink = (r, line, label) => `<a href="${esc(r.browse)}${line ? (Loc.isC
 const classCell = r => `<code title="${esc(r.fqcn)}">${esc(r.name)}</code>`;
 const fileCells = (r, line) => `<td>${lineLink(r, line, r.file.split('/').pop())}</td><td><code class="file-path">${esc(plainPath(r.file).split('/').slice(0, -1).join('/')) || '/'}</code></td>`;
 const fileCols = r => [r.file.split('/').pop(), plainPath(r.file).split('/').slice(0, -1).join('/')];
+// The bean name of the class a list row is for (@Component("…"), @Service, @Named, …): { name, explicit } or null.
+const componentOfClass = (info, text) => { const t = Java.componentTypes(text).find(x => x.qualified === info.name); return t && t.component ? { name: t.component.name, explicit: t.component.explicit } : null; };
 // The usual row of a class: name, type, and what read() adds.
 const classRow = (info, extra = {}) => ({ name: info.name, fqcn: fqcnOf(info), type: typeOf(info), line: info.line, ...extra });
 
@@ -1884,10 +1953,10 @@ const LAYERS = [
   {
     key: 'processing', label: 'Processing', group: 'components', folders: 'processing, processor, processors', takes: ['Command', 'Processor'],
     about: 'The classes that run a step of the business flow: their methods and what they use',
-    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
-    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    head: ['Class', 'Component', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: (info, text) => [classRow(info, { component: componentOfClass(info, text), methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td>${r.component ? `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}` : noValue('No @Component, @Service or @Named')}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.component ? r.component.name + (r.component.explicit ? '' : ' (default)') : '', r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
     key: 'service', label: 'Service', group: 'components', folders: 'service, services', takes: ['Service', 'ServiceImpl'],
@@ -2689,7 +2758,8 @@ function commandRank(controllerPath) {
 function commandOf(row) {
   const { code, rank } = commandRank(row.file);
   const files = row.commandFiles || (row.commandFile ? [row.commandFile] : row.commandSeveral || []);
-  const hit = row.handler ? Loc.handlerFile(files, row.listed, Java.handlerClass(row.handler.handler), rank) : null;
+  const byCountry = list => { const lowest = Math.min(...list.map(rank)); const best = list.filter(p => rank(p) === lowest); return best.length === 1 ? { file: best[0] } : best.length ? { several: best } : null; };
+  const hit = !row.handler ? null : row.commandBy === 'component' ? byCountry(files) : Loc.handlerFile(files, row.listed, Java.handlerClass(row.handler.handler), rank);
   const old = !row.commandFiles && !!code && !(hit && hit.file && rank(hit.file) === 0);
   return old ? { old } : hit && hit.file ? { at: Family.locate(hit.file, row.ix) } : hit;
 }
@@ -2931,7 +3001,8 @@ $('form').addEventListener('submit', async e => {
     if (content('endpoint') != null && content('controller') != null && controller.loc) {
       const first = Java.traceFlows({ endpoint: content('endpoint'), api: content('api'), controller: content('controller'), apiPath, handlerOf: listedHandlers(controller.loc) });
       const names = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.command).filter(Boolean))];
-      if (names.length) setStatus(`Pulling ${names.join(', ')} named by the Controller's handler…`);
+      const said = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.name).filter(Boolean))];
+      if (names.length) setStatus(`Pulling the Command of ${said.join(', ')} named by the Controller's handler…`);
       const at = controller.loc;
       const listed = controllerRows(at);
       const pullAt = w => pull({ key: 'command', label: 'Command', url: w.path, part: parts.find(p => p.key === 'command') },
@@ -2942,7 +3013,7 @@ $('form').addEventListener('submit', async e => {
         const row = listed.find(r => r.handler && Java.handlerClass(r.handler.handler) === name && commandOf(r));
         const known = row ? commandOf(row) : null;
         const { code, rank } = commandRank(at.path);
-        const none = several => ({ key: 'command', label: 'Command', url: `${name}.java`, several: true, error: `${several.length} files are named ${name}.java, so none was chosen: ${several.slice(0, 8).map(plainPath).join(', ')}.` });
+        const none = several => ({ key: 'command', label: 'Command', url: `${name}.java`, several: true, error: `${several.length} files fit the handler's Command${row && row.commandBy === 'component' ? ` (@Component("${row.handler.handler}"))` : ` (${name}.java)`}, so none was chosen: ${several.slice(0, 8).map(plainPath).join(', ')}.` });
         const search = async () => {
           const family = familyFor(at);
           const { files } = await familyFinder(family, conn, at);
