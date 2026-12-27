@@ -2317,11 +2317,11 @@ const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
   ...[...layerLists.filter(l => l.def.group === 'endpoints'), ...layerLists.filter(l => l.def.group === 'components')].map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
-  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher', 'Helper'], map: () => utilList.map() },
+  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher'], map: () => utilList.map() },
 ];
 // The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
 // What a list takes by nature: every file of these natures, wherever it is (API File: names ending in Api only).
-const LIST_TAKES = { af: ['Api'], cf: ['Controller'], um: ['Utils', 'Publisher', 'Helper'] };
+const LIST_TAKES = { af: ['Api'], cf: ['Controller'], um: ['Utils', 'Publisher'] };
 const takesOf = key => LIST_TAKES[key] || (LAYERS.find(d => `ly-${d.key}` === key) || {}).takes || [];
 // The rule of every list: (1) every file of its natures (takesOf), wherever it is, also one that another list shows;
 // (2) the files in its folders (inFolders), less those whose nature another list takes and this one is not meant for.
@@ -2355,7 +2355,7 @@ const listsOfFile = (scan, path) => {
 const missedBy = (scan, path) => {
   const n = natureOfFile(scan, path);
   if (!n) return null;
-  // An Api by its folder or a word (api/PaymentHelper.java) is not looked for in API File, which reads *Api.java names.
+  // An Api by its folder or a word (api/PaymentTool.java) is not looked for in API File, which reads *Api.java names.
   const meant = repoLists().filter(l => l.natures.includes(n.name) && !(l.key === 'af' && n.pattern !== '*Api.java'));
   const inLists = listsOfFile(scan, path).map(l => l.key);
   if (!meant.length || meant.some(l => inLists.includes(l.key))) return null;
