@@ -1211,7 +1211,7 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
     ['web/PayRequestDetail.java', 'Data'], ['domain/entity/OrderDetail.java', 'Data'], ['x/OrderFeature.java', 'Data'], ['x/OrderGroup.java', 'Data'],
     ['x/OrderBase.java', 'Data'], ['domain/repo/OrderRepo.java', 'Repo'], ['domain/repo/X.java', 'Repo'], ['model/PayRequest.java', 'Data'],
     ['model/PayRequestBody.java', 'Data'], ['model/PayInfo.java', 'Data'], ['vo/OrderVo.java', 'Data'], ['web/OrderDetails.java', 'Data'],
-    ['processing/SubmitCommand.java', 'Command'], ['processing/Tool.java', 'Processor'], ['service/impl/OrderServiceImpl.java', 'ServiceImpl'], ['service/impl/Tool.java', 'Service'],
+    ['processing/SubmitCommand.java', 'Command'], ['processing/Tool.java', 'Processor'], ['service/impl/OrderServiceImpl.java', 'Service'], ['service/impl/Tool.java', 'Service'],
     ['service/OrderService.java', 'Service'], ['utils/MoneyUtils.java', 'Utils'], ['utils/EventPublisher.java', 'Publisher'], ['utils/X.java', 'Utils'],
     ['integration/IdGenerator.java', 'Generator'], ['integration/sub/PayProcessor.java', 'Processor'], ['integration/PayResponse.java', 'Data'], ['integration/PayClient.java', 'Integration'], ['integration/PayTool.java', 'Integration'],
     ['vo/Order.java', 'Data'], ['vo/EvaTransa.java', 'Data'], ['model/vo/sub/EvaTransa.java', 'Data'], ['vo/PayRequest.java', 'Data'],
@@ -1258,11 +1258,12 @@ test('File natures: several words in a name: the word that ends last decides, th
   assert.deepStrictEqual(of('x/OrderRepoMapperImpl.java'), ['Mapper', 'Repo']);
   assert.deepStrictEqual(of('x/OrderDAOServiceV2.java'), ['Service', 'DAO']);
   assert.deepStrictEqual(of('x/OrderServiceDAOV2.java'), ['DAO', 'Service']);
-  // A longer word at the same place ends later: ServiceImpl, not Service, and Service is not a hint (inside it).
-  assert.deepStrictEqual(of('x/OrderServiceImplV2.java'), ['ServiceImpl', '']);
+  // A longer word at the same place ends later: DAOImpl, not DAO, and DAO is not a hint (inside it). ServiceImpl is a Service.
+  assert.deepStrictEqual(of('x/OrderDAOImplV2.java'), ['DAOImpl', '']);
+  assert.deepStrictEqual(of('x/OrderServiceImplV2.java'), ['Service', '']);
   // An ending decides first (level 1); the other words are still a hint.
   assert.deepStrictEqual(of('x/PaymentMapperRepo.java'), ['Repo', 'Mapper']);
-  assert.deepStrictEqual(of('x/OrderServiceImpl.java'), ['ServiceImpl', '']);
+  assert.deepStrictEqual(of('x/OrderServiceImpl.java'), ['Service', '']);
   assert.deepStrictEqual(of('x/PaymentController.java'), ['Controller', '']);
   // Folders: the nearest decides, the outer ones with a rule are the hint (Data too), nearest first.
   assert.deepStrictEqual(of('x/vo/constants/billment/X.java'), ['Constants', 'Data']);

@@ -19,7 +19,7 @@ const DEFAULT = [
   'Docker=Dockerfile, Dockerfile.*, *.dockerfile, docker-compose*.yml, docker-compose*.yaml, .dockerignore',
   'Git=.gitignore, .gitattributes, .gitmodules',
   'Swagger=openapi*.yml, openapi*.yaml, openapi*.json, swagger*.yml, swagger*.yaml, swagger*.json',
-  '# 1) By the end of the file name, in any folder (ServiceImpl before Service, DAOImpl before DAO)',
+  '# 1) By the end of the file name, in any folder (DAOImpl before DAO)',
   'Controller=*Controller.java',
   'Api=*Api.java',
   'Validator=*Validator.java',
@@ -30,8 +30,7 @@ const DEFAULT = [
   'Mapper=*Mapper.java',
   'Repo=*Repo.java',
   'Command=*Command.java',
-  'ServiceImpl=*ServiceImpl.java',
-  'Service=*Service.java',
+  'Service=*ServiceImpl.java, *Service.java',
   'Utils=*Utils.java',
   'Utils=*Util.java',
   'Utils=*Utility.java, *Utilities.java',
@@ -86,8 +85,7 @@ const DEFAULT = [
   'Mapper=*Mapper*.java',
   'Repo=*Repo*.java',
   'Command=*Command*.java',
-  'ServiceImpl=*ServiceImpl*.java',
-  'Service=*Service*.java',
+  'Service=*ServiceImpl*.java, *Service*.java',
   'Utils=*Utils*.java',
   'Utils=*Util*.java',
   'Utils=*Utility*.java, *Utilities*.java',
@@ -188,8 +186,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '9b22fe4e';
+const DEFAULT_HASH = '008a7c51';
 const OLD_DEFAULTS = new Set([
+  '9b22fe4e',
   '5a5162d2',
   '13dd4d26',
   '3a800342',
