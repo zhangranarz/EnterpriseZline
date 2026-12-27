@@ -55,6 +55,8 @@ const DEFAULT = [
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
+  '# Any other .java file under a folder api (any depth, also its subfolders): Api',
+  'Api=api/**/*.java',
   '# Any other .java file under a folder validator or validators (any depth, also its subfolders): Validator',
   'Validator=validator/**/*.java, validators/**/*.java',
   '# Any other .java file under a folder config or configuration (any depth, also its subfolders): Config',
@@ -100,8 +102,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '96f785d3';
+const DEFAULT_HASH = '51b81f62';
 const OLD_DEFAULTS = new Set([
+  '96f785d3',
   'cc886565',
   'b5bef96f',
   '4143bfbb',
