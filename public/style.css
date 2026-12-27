@@ -139,6 +139,7 @@ tr.overridden code, tr.overridden td { color: var(--muted); }
 .repo-file { padding-left: 1em; }
 .repo-file a { color: var(--text); text-decoration: none; }
 .nature { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--match); color: var(--text); font: 600 11px system-ui, sans-serif; }
+.nature-also { margin-left: 4px; color: var(--muted, #888); font: 11px system-ui, sans-serif; }
 .in-list { margin-left: 6px; padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); font: 11px system-ui, sans-serif; }
 .in-list.missed { border-color: var(--err); color: var(--err); font-weight: 600; }
 .add-to-list { margin-left: 6px; font-size: 11px; }

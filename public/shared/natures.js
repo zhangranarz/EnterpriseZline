@@ -190,22 +190,24 @@ const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\
 // letter (*Base.java) must start a word there: OrderBase.java and KnowledgeBase.java fit, Database.java does not.
 // A word in the name, *DAO*.java: DAO must be a whole word there, starting with a capital and ending at a capital, a
 // digit, _ or the end of the name (OrderDAOWrapper, OrderDaoV2, not Bandaoxx; *Repo*.java does not fit Report.java).
+// Where a whole word is in a file name (without its extension): [[start, end], …], left to right.
+function wordSpans(word, base) {
+  const w = word.toLowerCase();
+  const spans = [];
+  for (let i = 0; i + w.length <= base.length; i++) {
+    if (!/[A-Z]/.test(base[i]) || base.slice(i, i + w.length).toLowerCase() !== w) continue;
+    const next = base[i + w.length];
+    if (next === undefined || /[A-Z0-9_]/.test(next)) spans.push([i, i + w.length]);
+  }
+  return spans;
+}
+const WORD = /^\*([A-Z][A-Za-z0-9]*)\*(\.\w+)$/;     // *Mapper*.java: a word in the name
+const ENDING = /^\*([A-Z][A-Za-z0-9]*)(\.\w+)$/;      // *Mapper.java: the end of the name
+const baseOf = (name, ext) => (name.toLowerCase().endsWith(ext.toLowerCase()) ? name.slice(0, -ext.length) : null);
 function nameTest(text) {
   const rx = new RegExp(`^${glob(text)}$`, 'i');
-  const word = /^\*([A-Z][A-Za-z0-9]*)\*(\.\w+)$/.exec(text);
-  if (word) {
-    const w = word[1].toLowerCase(), ext = word[2].toLowerCase();
-    return name => {
-      if (!name.toLowerCase().endsWith(ext)) return false;
-      const base = name.slice(0, -ext.length);
-      for (let i = 0; i + w.length <= base.length; i++) {
-        if (!/[A-Z]/.test(base[i]) || base.slice(i, i + w.length).toLowerCase() !== w) continue;
-        const next = base[i + w.length];
-        if (next === undefined || /[A-Z0-9_]/.test(next)) return true;
-      }
-      return false;
-    };
-  }
+  const word = WORD.exec(text);
+  if (word) return name => { const base = baseOf(name, word[2]); return base != null && wordSpans(word[1], base).length > 0; };
   if (!/^\*[A-Z]/.test(text)) return name => rx.test(name);
   const rest = new RegExp(`^${glob(text.slice(1))}$`, 'i');
   return name => {
@@ -232,8 +234,12 @@ function patternOf(text) {
     }
     return -1;
   };
+  // word: a word in the name (*Mapper*.java), with where it is; ending: the end of the name (*Mapper.java).
+  const w = !dirs.length && WORD.exec(file), e = !dirs.length && ENDING.exec(file);
+  const word = w ? { spans: path => { const base = baseOf(String(path).split('/').pop(), w[2]); return base == null ? [] : wordSpans(w[1], base); } } : null;
+  const ending = e ? { span: path => { const base = baseOf(String(path).split('/').pop(), e[2]); return base == null ? null : [base.length - e[1].length, base.length]; } } : null;
   // wild: any file name (*.java), as the [NA] rules of a folder have; not with a/**/*.java, which keeps every subfolder.
-  return { text, dirs: dirs.length, wild: /^\*(\.\w+)?$/.test(file) && !segs.includes('**'), depth, rx: { test: path => depth(path) >= 0 } };
+  return { text, word, ending, dirs: dirs.length, wild: /^\*(\.\w+)?$/.test(file) && !segs.includes('**'), depth, rx: { test: path => depth(path) >= 0 } };
 }
 
 // The rules of a text: { rules: [{ name, patterns: [{ text, rx }] }] (one per line, in order), names: [each nature once, in order],
@@ -275,7 +281,26 @@ function gives(r, name) {
   const rx = new RegExp(`^${r.name.split('{Folder}').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[A-Z0-9][^/]*')}$`);
   return rx.test(name);
 }
+// A rule of words in the name (every pattern *Word*.java): rules of this kind right after each other are weighed
+// together, and the word that ends last in the name wins (PaymentMapperRepoImpl: Repo, not Mapper; on a tie, the
+// first line). also: the natures of the other words in the name, those not inside the word that decided, Data left out (a hint).
+const isWordRule = r => r.patterns.every(p => p.word);
+const spansOf = (r, path) => r.patterns.flatMap(p => (p.word ? p.word.spans(path) : []));
+function alsoOf(path, rules, name, span) {
+  const also = [];
+  for (const r of rules) {
+    // Not Data: Request, Response, Info, … in a name mostly say what the class works on (RequestDAO, OrderRequestValidator).
+    if (!isWordRule(r) || r.name === name || r.name === 'Data' || also.includes(r.name)) continue;
+    if (spansOf(r, path).some(([a, b]) => !span || b <= span[0] || a >= span[1])) also.push(r.name);
+  }
+  return also;
+}
 function natureOf(path, rules) {
+  const found = natureOnly(path, rules);
+  if (!found) return found;
+  return { name: found.name, pattern: found.pattern, also: alsoOf(path, rules, found.name, found.span) };
+}
+function natureOnly(path, rules) {
   const fit = r => {
     if (nameOf(r, path) == null) return null;
     let best = null;
@@ -286,6 +311,15 @@ function natureOf(path, rules) {
     const first = fit(rules[i]);
     if (!first) continue;
     if (rules[i].name.toLowerCase() === 'others') return null;  // a rule named Others: no nature
+    if (isWordRule(rules[i])) {
+      let best = null;
+      for (let j = i; j < rules.length && isWordRule(rules[j]); j++) {
+        for (const p of rules[j].patterns) {
+          for (const span of p.word.spans(path)) if (!best || span[1] > best.span[1]) best = { r: rules[j], p, span };
+        }
+      }
+      return { name: best.r.name, pattern: best.p.text, span: best.span };
+    }
     let win = { r: rules[i], ...first };
     if (isFolderRule(rules[i])) {
       let j = i + 1;
@@ -301,7 +335,7 @@ function natureOf(path, rules) {
         }
       }
     }
-    return { name: nameOf(win.r, path), pattern: win.p.text };
+    return { name: nameOf(win.r, path), pattern: win.p.text, span: win.p.ending ? win.p.ending.span(path) : null };
   }
   return null;
 }

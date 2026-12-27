@@ -2225,7 +2225,8 @@ function drawRepoTree() {
     const files = node.files.sort((a, b) => byName(a.name, b.name)).map(f => {
       const href = link(f.path);
       const n = natureOfFile(scan, f.path);
-      const tag = n ? ` <span class="nature" title="${esc(`By the rule ${n.name}=${n.pattern} (Settings › File natures)`)}">${esc(n.name)}</span>` : '';
+      const tag = n ? ` <span class="nature" title="${esc(`By the rule ${n.name}=${n.pattern} (Settings › File natures)`)}">${esc(n.name)}</span>` +
+        ((n.also || []).length ? ` <span class="nature-also" title="${esc(`Its name also has a word of ${n.also.join(', ')}: the word that ends last in the name decides (${n.name})`)}">also: ${esc(n.also.join(', '))}</span>` : '') : '';
       // The lists that pick it; a file that its name says is for a list it is not in: what to add to that list's box.
       const lists = listsOfFile(scan, f.path).map(l => `<span class="in-list" title="${esc(`Picked by Repository › ${l.label} (its folder box)`)}">${esc(l.label)} list</span>`).join('');
       const meant = missedBy(scan, f.path);
@@ -2290,12 +2291,12 @@ for (const id of ['af-folder', 'cf-folder', 'um-folder']) $(id).addEventListener
 // The files as a table (header first), with their nature: Copy (those shown) and Export (all).
 function folderTable(paths) {
   const scan = repoScan;
-  return [['File', 'Country', 'Nature', 'In lists', 'Check', 'File path', 'Rule'],
+  return [['File', 'Country', 'Nature', 'Also', 'In lists', 'Check', 'File path', 'Rule'],
     ...[...paths].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(p => {
       const n = natureOfFile(scan, p);
       const meant = missedBy(scan, p);
       const c = Country.ofFolder(plainPath(p), countryCodes());
-      return [p.split('/').pop(), c ? c.code : '', n ? n.name : 'Others', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
+      return [p.split('/').pop(), c ? c.code : '', n ? n.name : 'Others', n && n.also ? n.also.join(', ') : '', listsOfFile(scan, p).map(l => l.label).join(', '), meant ? `not in ${meant.map(l => l.label).join(' or ')}` : '', p.split('/').slice(0, -1).join('/'), n ? `${n.name}=${n.pattern}` : ''];
     })];
 }
 // Copy: the files shown, with their nature.

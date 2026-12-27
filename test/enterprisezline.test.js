@@ -1245,9 +1245,30 @@ test('File natures: by the end of the file name, else the folder with [NA]; rule
     ['Service', 'DAO', 'Service[NA]', 'Int[NA]']);
   const mine = N.parseRules('# ours\nOrchestrator = *Orchestrator.java, flow/*.java\nnot a rule\nProcessor=*Proc.java\nprocessor=*Step.java');
   assert.deepStrictEqual([mine.rules.map(r => `${r.name}:${r.patterns.map(p => p.text).join('|')}`), mine.names, mine.bad], [['Orchestrator:*Orchestrator.java|flow/*.java', 'Processor:*Proc.java', 'Processor:*Step.java'], ['Orchestrator', 'Processor'], ['not a rule']]);
-  assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java' });
+  assert.deepStrictEqual(N.natureOf('src/main/java/x/flow/deep/A.java', mine.rules), { name: 'Orchestrator', pattern: 'flow/*.java', also: [] });
   assert.strictEqual(N.natureOf('src/main/java/x/workflow/A.java', mine.rules), null);  // a whole folder name
   assert.strictEqual(N.natureOf('a/PayStep.java', mine.rules).name, 'Processor');
+});
+
+test('File natures: several words in a name: the word that ends last decides, the others are a hint (also)', () => {
+  const N = require('../public/shared/natures');
+  const rules = N.parseRules(N.DEFAULT).rules;
+  const of = p => { const n = N.natureOf(p, rules); return [n.name, n.also.join(', ')]; };
+  assert.deepStrictEqual(of('x/PaymentMapperRepoImpl.java'), ['Repo', 'Mapper']);
+  assert.deepStrictEqual(of('x/OrderRepoMapperImpl.java'), ['Mapper', 'Repo']);
+  assert.deepStrictEqual(of('x/OrderDAOServiceHelper.java'), ['Service', 'DAO']);
+  assert.deepStrictEqual(of('x/OrderServiceDAOHelper.java'), ['DAO', 'Service']);
+  // A longer word at the same place ends later: ServiceImpl, not Service, and Service is not a hint (inside it).
+  assert.deepStrictEqual(of('x/OrderServiceImplV2.java'), ['ServiceImpl', '']);
+  // An ending decides first (level 1); the other words are still a hint.
+  assert.deepStrictEqual(of('x/PaymentMapperRepo.java'), ['Repo', 'Mapper']);
+  assert.deepStrictEqual(of('x/OrderServiceImpl.java'), ['ServiceImpl', '']);
+  assert.deepStrictEqual(of('x/PaymentController.java'), ['Controller', '']);
+  // Data words are no hint (they say what the class works on).
+  assert.deepStrictEqual(of('x/RequestDAO.java'), ['DAO', '']);
+  assert.deepStrictEqual(of('x/PaymentRequestValidatorHelper.java'), ['Validator', '']);
+  // Words of the same nature are no hint.
+  assert.deepStrictEqual(of('x/OrderRequestDetailX.java'), ['Data', '']);
 });
 
 test('File natures: saved rules that are an older copy of the usual rules, and what own rules miss', () => {
