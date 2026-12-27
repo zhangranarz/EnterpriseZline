@@ -452,7 +452,8 @@ function mainHandler(handlers) {
 function commandHandlerOf(src, method, listed = null) {
   const head = stripComments(src).split(/\r?\n/).slice(method.startLine - 1, method.declLine).join('\n');
   const m = head.match(/@(?:[\w.]+\.)?(Command)Handler\s*\(([\s\S]*?)\)/) || head.match(/@(?:[\w.]+\.)?(Multipart)Handler\s*\(([\s\S]*?)\)/);
-  if (!m) return null;
+  // No handler written: the Command the Controller list found by the method's API path (listed.byPath), if any.
+  if (!m) return listed && listed.byPath && handlerClass(listed.handler) ? { kind: 'Command', name: listed.handler, command: handlerClass(listed.handler), validator: null, line: method.declLine, byPath: true } : null;
   const [, kind, args] = m;
   const attr = name => { const a = args.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]+)"|([\\w$.]+)\\s*\\.\\s*class\\b)`)); return a ? a[1] || a[2].split('.').pop() : null; };
   const same = listed && listed.kind === kind ? listed : null;

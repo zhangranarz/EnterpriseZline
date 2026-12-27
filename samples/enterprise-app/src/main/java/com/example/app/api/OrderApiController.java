@@ -23,4 +23,18 @@ public class OrderApiController {
     public String check(@RequestBody String body) {
         return body;
     }
+
+    // No class is named CancelOrderCommand and no bean has that name: the Command is found by the API path,
+    // /orders/cancel as the bean orders.cancel (workflow/OrderCancelCommand.java).
+    @CommandHandler(command = "CancelOrderCommand")
+    @PostMapping("/cancel")
+    public String cancel(@RequestBody String body) {
+        return body;
+    }
+
+    // No handler at all: the Command is the bean of the API path, orders.refund (workflow/OrderRefundCommand.java).
+    @PostMapping("/refund")
+    public String refund(@RequestBody String body) {
+        return body;
+    }
 }

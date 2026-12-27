@@ -2471,6 +2471,20 @@ test('Enterprise Trace from an API method name: API -> Controller -> Command, no
   assert.equal(found.controller.sure, true);
 });
 
+test('a Controller method without a handler: the Command the Controller list found by its API path', () => {
+  const J = require('../public/shared/java');
+  const controller = ['@RestController', '@RequestMapping("/orders")', 'public class OrderApiController {', '  @PostMapping("/refund")',
+    '  public String refund(String body) { return body; }', '}'].join('\n');
+  // Not in the list: no Command.
+  assert.equal(J.traceMethod({ method: 'refund', controller }).rows[0].commandHandler, undefined);
+  // In the list, found by the path /orders/refund = @Component("orders.refund").
+  const listed = { kind: 'Command', handler: 'orders.refund', validator: null, byPath: true };
+  const h = J.traceMethod({ method: 'refund', controller, handlerOf: n => (n === 'refund' ? listed : null) }).rows[0].commandHandler;
+  assert.deepEqual([h.kind, h.name, h.command, h.validator, h.byPath], ['Command', 'orders.refund', 'Refund', null, true]);
+  // A handler the list saved without byPath is not made up when the method has none written.
+  assert.equal(J.traceMethod({ method: 'refund', controller, handlerOf: () => ({ ...listed, byPath: false }) }).rows[0].commandHandler, undefined);
+});
+
 test('a Controller handler\'s Validator: its validator folder first, then any validator folder', () => {
   const { handlerFile, handlerFiles, validatorPathFrom } = require('../public/shared/location');
   const ctl = 'src/main/java/com/x/api/PayController.java';
