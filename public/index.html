@@ -42,14 +42,13 @@
       <form id="form" class="card">
         <div id="login-summary" class="summary"></div>
         <div class="api-field">
-          <label for="api"><span>API</span></label>
+          <label for="api"><span>API method</span></label>
           <div class="api-row">
-            <input id="api" name="api" placeholder="/spl-banking/enq/customer/portfolio/12345" autocomplete="off">
+            <input id="api" name="api" placeholder="processSubmitApi" autocomplete="off">
           </div>
-          <div id="api-country" class="api-country" role="status" hidden></div>
           <div id="find-ep-result" class="find-result" hidden></div>
         </div>
-        <!-- One collapsible section holding the Endpoint, APIController and Command boxes (from #part-template) -->
+        <!-- One collapsible section holding the APIController and Command boxes (from #part-template) -->
         <details id="files-section" class="files-section" open>
           <summary><span class="files-title">Files</span> <span class="rf-toggle" aria-hidden="true"></span> <span id="files-summary" class="files-summary"></span></summary>
           <div id="sections"></div>
@@ -61,10 +60,9 @@
       </form>
 
       <section id="result" hidden>
-        <!-- Results in sub-tabs (Process, Endpoint, APIController), some with sub-sub-tabs; the code panes go in their slots -->
+        <!-- Results in sub-tabs (Process, APIController), some with sub-sub-tabs; the code panes go in their slots -->
         <div id="ec-tabs" class="subtabs" role="tablist" aria-label="Enterprise Trace results">
           <button type="button" class="subtab" role="tab" data-ec="process" aria-controls="ec-process" aria-selected="false" tabindex="-1">Process</button>
-          <button type="button" class="subtab" role="tab" data-ec="endpoint" aria-controls="ec-endpoint" aria-selected="false" tabindex="-1">Endpoint</button>
           <button type="button" class="subtab" role="tab" data-ec="apictl" aria-controls="ec-apictl" aria-selected="false" tabindex="-1">APIController</button>
         </div>
         <div class="ec-sub" id="ec-process" data-ec="process" role="tabpanel">
@@ -84,19 +82,13 @@
               <div class="card-title">Flow <span id="flow-state" class="state"></span></div>
               <div class="table-wrap">
                 <table id="flow">
-                  <thead><tr><th>HTTP</th><th>Path</th><th>Match</th><th>Endpoint</th><th>API</th><th>Controller</th><th>Command</th></tr></thead>
+                  <thead><tr><th>Method</th><th>API</th><th>Controller</th><th>Command</th></tr></thead>
                   <tbody></tbody>
                 </table>
               </div>
               <p id="flow-note" class="note" hidden></p>
             </div>
             <p class="note ec-empty">No flow yet.</p>
-          </div>
-        </div>
-        <div class="ec-sub" id="ec-endpoint" data-ec="endpoint" role="tabpanel">
-          <div class="ec-subsub" id="ec-endpoint-endpoint" data-ecsub="endpoint" role="tabpanel">
-            <div class="ec-slot" id="slot-endpoint"></div>
-            <p class="note ec-empty">No Endpoint file was pulled.</p>
           </div>
         </div>
         <div class="ec-sub" id="ec-apictl" data-ec="apictl" role="tabpanel">

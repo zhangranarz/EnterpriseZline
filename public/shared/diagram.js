@@ -5,7 +5,7 @@
   'use strict';
 
   const LAYERS = [
-    ['start', 'Request'], ['endpoint', 'Endpoint'], ['route', 'Route'], ['api', 'API'],
+    ['start', 'API method'], ['endpoint', 'Endpoint'], ['route', 'Route'], ['api', 'API'],
     ['controller', 'Controller'], ['command', 'Command'], ['validator', 'Validator'], ['builder', 'Builder'],
   ];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -99,6 +99,42 @@
           label = `in ${e.from.name}(): ${e.call}`;  // the call is in the Endpoint method
         }
         addEdge(from, to, e.to.layer === 'builder' ? 'response' : e.kind, label, i);
+      }
+    });
+    return { nodes: [...nodes.values()], edges: [...edges.values()] };
+  }
+
+  // The graph of a trace from an API method name (Java.traceMethod rows): the method -> its API method(s), else its
+  // Controller method(s) -> ... with the edges of each row (implemented by, Command calls).
+  function methodGraph({ rows, method = '' }) {
+    const nodes = new Map();
+    const edges = new Map();
+    const addNode = (id, layer, label, sub, row, ref) => {
+      let n = nodes.get(id);
+      if (!n) nodes.set(id, (n = { id, layer, label, sub, rows: [], ref, order: nodes.size }));
+      if (!n.rows.includes(row)) n.rows.push(row);
+      return n;
+    };
+    const addEdge = (from, to, kind, label, row) => {
+      const id = `${from}>${to}`;
+      let e = edges.get(id);
+      if (!e) edges.set(id, (e = { id, from, to, kind, label, rows: [] }));
+      if (!e.rows.includes(row)) e.rows.push(row);
+    };
+    const box = end => [end.label || `${end.name}()`, { pane: end.layer, line: end.refLine || end.declLine }];
+    rows.forEach((r, i) => {
+      addNode('start', 'start', method ? `${method}()` : 'Every API method', '', i);
+      for (const k of ['api', 'controller']) {
+        for (const m of r[k]) addNode(`${k}:${m.declLine}`, k, `${m.name}()`, '', i, { pane: k, line: m.declLine });
+      }
+      const first = r.api.length ? 'api' : 'controller';
+      for (const m of r[first]) addEdge('start', `${first}:${m.declLine}`, 'call', `${m.name}() in the ${first === 'api' ? 'API' : 'Controller'}`, i);
+      for (const e of r.edges) {
+        const from = `${e.from.layer}:${e.from.declLine}`;
+        const to = `${e.to.layer}:${e.to.declLine}`;
+        addNode(from, e.from.layer, box(e.from)[0], '', i, box(e.from)[1]);
+        addNode(to, e.to.layer, box(e.to)[0], e.to.label ? 'class' : '', i, box(e.to)[1]);
+        addEdge(from, to, e.kind, e.call, i);
       }
     });
     return { nodes: [...nodes.values()], edges: [...edges.values()] };
@@ -222,7 +258,7 @@
     return parts.join('');
   }
 
-  const api = { flowGraph, toSvg, routeLabel, routeFits, LAYERS };
+  const api = { flowGraph, methodGraph, toSvg, routeLabel, routeFits, LAYERS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZDiagram = api;
 })();

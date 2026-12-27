@@ -133,7 +133,7 @@ $('conn').addEventListener('submit', async e => {
   }
 });
 
-// ---- The Endpoint and APIController boxes ----
+// ---- The APIController and Command boxes ----
 // Each joins Bitbucket URL (Settings) / Project / Repository / Path / File / Extension into a
 // file URL, with no ?at= branch (Bitbucket then shows the default branch). With an Excel list
 // loaded, Project and Repository become dropdowns (plus "Other…" to type a value).
@@ -418,7 +418,7 @@ class Part {
   }
 }
 
-// The Files section (Endpoint, APIController, Command): Expand / Hide, remembered in this
+// The Files section (APIController, Command): Expand / Hide, remembered in this
 // browser; its heading lists the files filled in, so a hidden section still shows what will be pulled.
 function drawFilesSummary() {
   const boxes = [...document.querySelectorAll('#sections fieldset')].map(fs => {
@@ -430,66 +430,53 @@ function drawFilesSummary() {
 $('files-section').open = store.get('filesSection') !== 'hidden';
 $('files-section').addEventListener('toggle', () => store.set('filesSection', $('files-section').open ? 'open' : 'hidden'));
 
-// Saved values from earlier versions: the single-file Endpoint box, and the Controller box.
-for (const [from, to, fileKey] of [['part.endpoint', 'part.endpoint', 'endpoint'], ['part.controller', 'part.apictl', 'controller']]) {
-  const old = store.json(from);
-  if (old && !old.files && !(from !== to && store.json(to))) {
-    store.set(to, JSON.stringify({ project: old.project, repo: old.repo, path: old.path, files: { [fileKey]: { fileName: old.fileName, extension: old.extension } } }));
+// Saved values from earlier versions: the Controller box. (The Endpoint box is gone: its project and repository
+// start the APIController box once, then its saved values are removed.)
+{
+  const old = store.json('part.controller');
+  if (old && !old.files && !store.json('part.apictl')) {
+    store.set('part.apictl', JSON.stringify({ project: old.project, repo: old.repo, path: old.path, files: { controller: { fileName: old.fileName, extension: old.extension } } }));
   }
-}
-if (!store.json('part.endpoint') && (store.json('endpointParts') || store.get('project'))) {
-  const old = store.json('endpointParts') || {};
-  store.set('part.endpoint', JSON.stringify({ project: store.get('project'), repo: store.get('repo'), path: old.path, files: { endpoint: { fileName: old.fileName, extension: old.extension } } }));
 }
 for (const k of ['endpointParts', 'project', 'repo', 'location', 'branch', 'pickChoice', 'part.api', 'part.controller', 'part.builder', 'part.validator']) store.remove(k);
 
-// The Enterprise API path picks the Endpoint method(s) to follow.
-$('api').value = store.get('api');
-$('api').addEventListener('input', () => store.set('api', $('api').value.trim()));
+// The API method to follow (an API path from before the Endpoint box was removed is not kept).
+store.remove('api');
+$('api').value = store.get('apiMethod');
+$('api').addEventListener('input', () => store.set('apiMethod', $('api').value.trim()));
 
 // ---- The country of an API path (/spl/sg/payment), with the codes in Settings ----
 
 const countryCodes = () => Country.parseCodes(store.get('countries') || Country.DEFAULT).codes;
-const countryTag = (c, text = c && Country.label(c)) => (c ? `<span class="ctry ${c.scope || 'unknown'}" title="${esc(Country.meaning(c))}">${esc(text)}</span>` : '');
-// The country to trace for: that of the API, else that of the file in the Endpoint box (Country.ofFolder): its code,
-// '' for a regional one, null without an API.
-const apiCode = api => (String(api || '').trim() ? (Country.inApi(api, countryCodes()) || Country.ofFolder(endpointPath(), countryCodes()) || {}).code || '' : null);
-function endpointPath() {
-  const c = parts.find(p => p.key === 'endpoint').fileUrls()[0];
-  try { return c ? Loc.resolveLocation(c.url, c.part.cfg(connection())).path : ''; } catch { return ''; }
+// The country to trace for: that of the folder of the API File (else the Controller File) in the APIController box
+// (Country.ofFolder): its code, '' for a regional one, null when neither is filled in.
+const apiCode = () => { const p = apictlPath(); return p ? (Country.ofFolder(p, countryCodes()) || {}).code || '' : null; };
+function apictlPath() {
+  const box = parts.find(p => p.key === 'apictl');
+  const urls = box.fileUrls();
+  const c = urls.find(u => u.key === 'api') || urls[0];
+  try { return c ? Loc.resolveLocation(c.url, box.cfg(connection())).path : ''; } catch { return ''; }
 }
 // Two mappings of a family are the same one only for the same country.
 const regionalTag = title => (countryCodes().size ? `<span class="ctry regional" title="${title}">Regional</span>` : noValue('No country codes in Settings'));
-// The same for a Java file (Endpoint, API, Controller): by a folder named after the country (Country.ofFolder).
+// The same for a Java file (API, Controller, Command): by a folder named after the country (Country.ofFolder).
 function folderTag(path, code = null) {
   const c = Country.ofFolder(path, countryCodes());
   const wrong = c && code != null && c.code !== code;
   return c ? `<span class="ctry ${wrong ? 'other' : 'only'}" title="${esc(`For ${c.name || c.code}: the file is in the folder "${c.folder}"${wrong ? `; the API is ${code ? `for ${countryCodes().get(code) || code}` : 'regional'}` : ''}`)}">${esc(c.code)}</span>` : '';
 }
-// For messages: there were only files for (other) countries.
-// Under the API: its country. found: what the code says about it (Country.ofMatch, null: no country);
-// left out while the code is not known.
-function showApiCountry(found) {
-  const c = found === undefined ? Country.inApi($('api').value, countryCodes()) : found;
-  const regional = !c && !!$('api').value.trim() && countryCodes().size > 0;
-  $('api-country').innerHTML = c ? `${countryTag(c)} ${esc(Country.meaning(c))}` : regional ? `${regionalTag('No country code in the API path')} No country in the API path${found === undefined ? '' : ' or the path of the Endpoint file'}: regional files first, those for a country as reference.` : '';
-  $('api-country').hidden = !c && !regional;
-}
-$('api').addEventListener('input', () => showApiCountry());
 $('countries').placeholder = Country.DEFAULT;
 $('countries').value = store.get('countries') || Country.DEFAULT;
 function showCountries() {
   const { codes, bad } = Country.parseCodes($('countries').value.trim() || Country.DEFAULT);
   $('countries-note').textContent = (codes.size ? `${[...codes].map(([c, name]) => `${c} ${name || '(no name)'}`).join(', ')}. ` : 'No country is marked. ') +
     (bad.length && codes.size ? `Left out, no two-letter code: ${bad.join(', ')}. ` : '') +
-    'An API path with one of these as a whole part, e.g. /sg/, is marked with the country. Write sg=Singapore, or just sg; separate with commas; empty: the usual list.';
+    'A Java file in a folder named after one of these, e.g. …/sg/…, is for that country. Write sg=Singapore, or just sg; separate with commas; empty: the usual list.';
 }
 showCountries();
-showApiCountry();
 $('countries').addEventListener('input', () => {
   store.set('countries', $('countries').value.trim());
   showCountries();
-  showApiCountry();
   apiFileList.draw();
   controllerFileList.draw();
   utilList.draw();
@@ -534,7 +521,6 @@ $('natures').addEventListener('input', saveNatures);
 $('natures-reset').addEventListener('click', () => { $('natures').value = Natures.DEFAULT; saveNatures(); });
 
 const parts = [
-  new Part('endpoint', 'Endpoint', [{ key: 'endpoint', title: 'File', label: 'Endpoint', placeholder: 'CustomerPortfolioEndpoint' }]),
   // Each has its own Path: the interface and the class implementing it can be in different folders.
   new Part('apictl', 'APIController', [
     { key: 'api', title: 'API File', label: 'API', placeholder: 'CustomerPortfolioApi', pathPlaceholder: 'src/main/java/…' },
@@ -544,9 +530,10 @@ const parts = [
   // The Repository tab: which repository to scan (no files; Path is an optional folder).
   new Part('repoScan', 'Repository', [], { container: $('repo-box') }),
 ];
-// A new box starts with the Endpoint's project and repository.
-const endpointSaved = store.json('part.endpoint') || {};
-for (const p of parts) p.restore(store.json('part.' + p.key) || { project: endpointSaved.project, repo: endpointSaved.repo });
+// A new box starts with the project and repository of the APIController box (or of the old Endpoint box).
+const firstSaved = store.json('part.apictl') || store.json('part.endpoint') || {};
+for (const p of parts) p.restore(store.json('part.' + p.key) || { project: firstSaved.project, repo: firstSaved.repo });
+store.remove('part.endpoint');
 const refreshAll = () => parts.forEach(p => p.refresh());
 
 // ---- Excel list (Settings) ----
@@ -1400,7 +1387,7 @@ function methodList(prefix, folders, columns, read) {
     el('state').className = 'state' + (rows.length ? ' ok' : '');
     const empty = [...found.values()].filter(list => !list.length).length;
     el('note').textContent = files.length ? [
-      !rows.length ? '' : saved ? 'Saved: Find Endpoint in the Enterprise Trace tab fills the APIController box from it.' : listNote.unsaved(false),
+      !rows.length ? '' : saved ? 'Saved: Pull in the Enterprise Trace tab fills the APIController box from it, by the API method.' : listNote.unsaved(false),
       empty ? `${empty} file${empty === 1 ? ' declares' : 's declare'} no method.` : '',
       listNote.incomplete(files, toRead, stopped), listNote.failed(failed),
     ].filter(Boolean).join(' ') : `No Java file fits ${quoteNames(entries)} here. Change the folder or file name (separate several with commas) and click Find files.`;
@@ -1528,7 +1515,7 @@ try {
 } catch { /* storage unavailable */ }
 
 // The API File and Controller lists, saved the same way (afIndex, cfIndex), with the files of the bases but
-// without overridden ones: Find Endpoint and Pull use them to fill the APIController box. Files are named as in shared/family.js.
+// without overridden ones: Pull uses them to fill the APIController box. Files are named as in shared/family.js.
 const methodIndexKey = indexKey;
 function saveMethodIndex(prefix, scan, rows) {
   // The Controller's handlers, with the files of the class of the one that names the Command (commandFiles; which one depends on the
@@ -1593,9 +1580,8 @@ function savedIndexes(prefix) {
 
 // ---- Files filled in by the tool (not typed), so they can be looked up again for another API ----
 
-// Remembered as { api, endpoint, files }: the API and Endpoint URL they were found for, and each file as
-// "box|file|URL". A file whose URL is no longer the same was changed by the user: it counts as typed.
-const endpointUrl = () => parts.find(p => p.key === 'endpoint').files[0].url.value.trim();
+// Remembered as { api, files }: the API method they were found for, and each file as "box|file|URL". A file
+// whose URL is no longer the same was changed by the user: it counts as typed.
 const fileMark = (box, f) => [box.key, f.key, f.url.value.trim()].join('|');
 
 // Call after the box is refreshed: these files of it are the tool's.
@@ -1603,7 +1589,7 @@ function rememberFilled(box, rows) {
   const last = store.json('filled') || { files: [] };
   const mine = box.files.map(f => fileMark(box, f));
   const files = [...last.files.filter(m => !m.startsWith(box.key + '|') || mine.includes(m)), ...rows.filter(f => f.name.value.trim()).map(f => fileMark(box, f))];
-  store.set('filled', JSON.stringify({ api: $('api').value.trim(), endpoint: endpointUrl(), files: [...new Set(files)] }));
+  store.set('filled', JSON.stringify({ api: $('api').value.trim(), files: [...new Set(files)] }));
 }
 
 // Rebuilds a box after some of its files changed; a URL pasted or edited in another row stays.
@@ -1613,15 +1599,13 @@ function refreshBox(box, changed) {
   for (const [f, url] of keep) f.url.value = url;
 }
 
-// With another API or Endpoint: takes out the files the tool filled in for the one before. The
-// Endpoint itself only with another API (withEndpoint: before it is looked up).
-function clearFilled(withEndpoint) {
+// With another API method: takes out the files the tool filled in for the one before. Without one, they stay
+// (every method of those files is listed).
+function clearFilled() {
   const last = store.json('filled');
   const api = $('api').value.trim();
-  if (!last || (last.api === api && last.endpoint === endpointUrl())) return;
-  if (!api && last.endpoint === endpointUrl()) return;  // no API: every mapping of the same Endpoint
+  if (!last || last.api === api || !api) return;
   for (const box of parts) {
-    if (box.key === 'endpoint' && !(withEndpoint && api && last.api !== api)) continue;
     const old = box.files.filter(f => f.name.value.trim() && last.files.includes(fileMark(box, f)));
     for (const f of old) {
       if (f.row && f.row.querySelector('.file-remove')) box.removeFile(f, true);
@@ -2453,33 +2437,32 @@ function setFileRow(box, row, { file, project, repo }, ext) {
   row.from = box.$('project').value.trim() === project && box.$('repo').value.trim() === repo ? null : { project, repo };
 }
 
-// ---- The APIController box, filled in from the Endpoint during Pull ----
+// ---- The APIController box, filled in from the API method during Pull ----
 
 const apictlRows = () => parts.find(p => p.key === 'apictl').files;
 const emptyApictl = () => apictlRows().filter(f => !f.name.value.trim() && !f.url.value.trim());
 
 // The empty API and Controller Files filled in from the API File and Controller lists: the files with a method of
-// the Endpoint method's name (Java.findApiFiles). endpoint: { project, repo, file, cls }. Files filled in stay.
+// that name (Java.findApiFiles). where: { project, repo } of the APIController box. Files filled in stay.
 // sureOnly: not those that fit by the method name only.
 // Returns { html, filled: [{ f, at: { path, project, repo } }] }.
-function fillFromLists(names, endpoint, sureOnly = false) {
+function fillFromLists(names, where, sureOnly = false) {
   const none = { html: '', filled: [] };
   const empty = emptyApictl();
   if (!empty.length || !names.length) return none;
   const box = parts.find(p => p.key === 'apictl');
-  const family = familyFor(endpoint);
+  const family = familyFor(where);
   const boxRepo = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
   const partly = empty.length < apictlRows().length;
   if (partly && !family.some(r => Family.sameRepo(r, boxRepo))) return none;
   const lists = { api: methodRows('af', family), controller: methodRows('cf', family) };
   if (!lists.api && !lists.controller) return { ...none, noList: true };
   // A file in the folder of a country (api/sg/PaymentApi.java) is for that country: its own first, then the regional ones.
-  const code = apiCode($('api').value);
+  const code = apiCode();
   const codes = countryCodes();
-  const notEndpoint = r => !(Family.sameRepo(r, endpoint) && r.file === endpoint.file);
-  const rowsOf = list => { const fits = rows => rows.filter(r => names.includes(r.name) && notEndpoint(r)); return list ? (fits(list.mine).length ? fits(list.mine) : fits(list.others)) : []; };
-  const found = Java.findApiFiles(rowsOf(lists.api), rowsOf(lists.controller), names, endpoint.cls, {
-    rank: r => Country.folderRank(r.file, code, codes), plain: (word, r) => Country.plainWord(word, r ? r.file : endpoint.file, codes),
+  const rowsOf = list => { const fits = rows => rows.filter(r => names.includes(r.name)); return list ? (fits(list.mine).length ? fits(list.mine) : fits(list.others)) : []; };
+  const found = Java.findApiFiles(rowsOf(lists.api), rowsOf(lists.controller), names, '', {
+    rank: r => Country.folderRank(r.file, code, codes), plain: (word, r) => Country.plainWord(word, r ? r.file : '', codes),
   });
   const hits = empty.filter(f => found[f.key] && found[f.key].row && (found[f.key].sure || !sureOnly));
   const home = family[0];
@@ -2516,7 +2499,7 @@ function controllerRows(at) {
 // How well a Java file suits the country traced (Country.folderRank): that of the API, else that of the Controller file.
 function commandRank(controllerPath) {
   const codes = countryCodes();
-  const api = apiCode($('api').value);
+  const api = apiCode();
   const code = api || (api == null ? null : (Country.ofFolder(controllerPath, codes) || {}).code || '');
   return { code, rank: p => Country.folderRank(plainPath(p), code, codes) };
 }
@@ -2530,7 +2513,7 @@ function commandOf(row) {
   const old = !row.commandFiles && !!code && !(hit && hit.file && rank(hit.file) === 0);
   return old ? { old } : hit && hit.file ? { at: Family.locate(hit.file, row.ix) } : hit;
 }
-// A method's handler in the Controller list, for Java.traceFlows.
+// A method's handler in the Controller list, for Java.traceMethod.
 function listedHandlers(at) {
   const rows = controllerRows(at);
   return name => (rows.find(r => r.name === name && r.handler) || {}).handler || null;
@@ -2551,74 +2534,18 @@ function fillCommandBox(at) {
   rememberFilled(box, box.files);
 }
 
-// After the Endpoint file is pulled: the empty API and Controller Files, found from the
-// Endpoint's code (Mappings.behindEndpoint), filled in and pulled into `results`. Returns a line of HTML, or ''.
-async function addApiController(results, apiPath, conn) {
-  const endpoint = results.find(r => r.key === 'endpoint' && r.content != null && r.loc);
-  if (!endpoint || !emptyApictl().length) return '';
-  const names = [...new Set(Java.traceFlows({ endpoint: endpoint.content, apiPath }).rows.map(r => r.endpoint.name))];
-  if (!names.length || !apiPath) return '';
-  // The API File and Controller lists first, then the Endpoint's code, then what fits in the lists by the method name only.
-  const apictl = parts.find(p => p.key === 'apictl');
-  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, endpoint.loc) ? endpoint.loc.ref : '' });
-  const { project, repo, path } = endpoint.loc;
-  const fromLists = async sureOnly => {
-    const list = fillFromLists(names, { project, repo, file: path, cls: path.split('/').pop().replace(/\.java$/i, '') }, sureOnly);
-    results.push(...await Promise.all(list.filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: apictl }, cfgOf(at), conn))));
-    return list.filled.length ? list.html : '';
-  };
-  const sure = await fromLists(true);
-  const before = emptyApictl().length;
-  const code = before ? await addFromCode(results, names, endpoint, cfgOf, conn) : '';
-  const codeFound = emptyApictl().length < before;
-  const unsure = await fromLists(false);
-  return [sure, codeFound || !(sure || unsure) ? code : '', unsure].filter(Boolean).join(' ');
-}
-
-// The API and Controller Files still empty, from the code: see Mappings.behindEndpoint.
-async function addFromCode(results, names, endpoint, cfgOf, conn) {
-  const empty = emptyApictl();
-  // One box, one repository: a file typed in from another one stays alone.
+// The empty API and Controller Files, found by the API method in the Repository's API File and Controller lists,
+// filled in and pulled into `results`. Returns a line of HTML, or ''.
+async function addApiController(results, method, conn) {
+  if (!method || !emptyApictl().length) return '';
   const box = parts.find(p => p.key === 'apictl');
-  const family = familyFor(endpoint.loc);
-  const home = family[0];
-  const boxRepo = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
-  const partly = empty.length < apictlRows().length;
-  if (partly && !family.some(r => Family.sameRepo(r, boxRepo))) return '';
-
-  // Files named as in shared/family.js, seen from the repository being traced.
-  const start = Family.nameFrom(home, endpoint.loc, endpoint.loc.path);
-  const { files, complete } = await familyFinder(family, conn, endpoint.loc);
-  const mapper = Mappings.createMapper({
-    files: files.filter(p => !Loc.isTestFile(p)),
-    read: async p => {
-      if (p === start) return endpoint.content;
-      const w = Family.locate(p, home);
-      return (await fetchFile({ key: 'x', label: 'Java', url: w.path }, cfgOf(w), conn)).content ?? null;
-    },
-  });
-  const found = await mapper.behindEndpoint(start, names, [], p => Country.folderRank(plainPath(p), apiCode($('api').value), countryCodes()));
-  const HOW = { calls: 'from the Endpoint\'s calls', name: 'by name only: check it' };
-  const filled = [];
-  if (!partly && (found.api || found.controller)) {
-    box.$('project').value = home.project;
-    box.$('repo').value = home.repo;
-  }
-  for (const f of empty) {
-    const hit = found[f.key];
-    if (!hit) continue;
-    const at = Family.locate(hit.path, home);
-    setFileRow(box, f, { file: at.path, project: at.project, repo: at.repo }, '.java');
-    filled.push({ f, hit, at });
-  }
-  const several = !found.controller && found.several.length ? ` More than one class fits, so none was chosen: ${found.several.map(x => `<code>${esc(x)}</code>`).join(', ')}.` : '';
-  if (!filled.length) {
-    return `APIController: no API or Controller file found for ${esc(names.join(', '))}().${several || (complete ? ' Fill them in if there are any.' : ' The file list of the repository could not be read completely.')}`;
-  }
-  refreshBox(box, filled.map(x => x.f));
-  rememberFilled(box, filled.map(x => x.f));
-  results.push(...await Promise.all(filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: box }, cfgOf(at), conn))));
-  return `APIController: ${filled.map(({ f }) => f.title).join(' and ')} filled in and pulled: ${filled.map(({ hit, at }) => `<code>${esc(hit.path.split('/').pop())}</code> (${HOW[hit.how]}${Family.sameRepo(at, home) ? '' : `; in ${esc(at.repo)}`})`).join(', ')}.${several}`;
+  const where = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
+  if (!where.repo) return 'APIController: pick the Project and Repository of the APIController box to look the files up.';
+  const list = fillFromLists([method], where);
+  if (list.noList) return `APIController: no API File or Controller list was made yet: pull <code>${esc(where.repo)}</code> in the Repository tab first, or fill in the files.`;
+  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: '' });
+  results.push(...await Promise.all(list.filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: box }, cfgOf(at), conn))));
+  return list.html;
 }
 
 // The message under API (what Pull added): a heading line with the gist of each
@@ -2650,9 +2577,9 @@ $('find-ep-result').addEventListener('toggle', e => {
 // A new API: the last result no longer applies.
 $('api').addEventListener('input', () => { $('find-ep-result').hidden = true; });
 
-// ---- Pull the files and follow API path -> Endpoint -> API -> Controller ----
+// ---- Pull the files and follow API method -> API -> Controller -> Command ----
 
-const FILE_ORDER = ['endpoint', 'api', 'controller', 'command'];
+const FILE_ORDER = ['api', 'controller', 'command'];
 let view = null;  // { files, flows, selected, panes, whole }
 
 // Pulls one file from Bitbucket: c.url is a file URL or a path inside cfg's project and repository.
@@ -2689,23 +2616,21 @@ $('form').addEventListener('submit', async e => {
     $(!conn.baseUrl ? ($('conn-url').hidden ? 'conn-url-select' : 'conn-url') : !conn.user ? 'conn-user' : 'conn-pass').focus();
     return;
   }
-  clearFilled(true);
+  clearFilled();
+  const method = Java.methodName($('api').value);
   const chosen = parts.flatMap(p => p.fileUrls()).filter(c => c.part.key !== 'repoScan');
-  if (!chosen.length) {
-    setStatus('Fill in the Endpoint File.', true);
-    $('files-section').open = true;
-    parts[0].files[0].name.focus();
+  if (!chosen.length && !method) {
+    setStatus('Type the API method, or fill in the API File or Controller File.', true);
+    $('api').focus();
     return;
   }
-  setStatus(`Pulling ${chosen.length} file${chosen.length === 1 ? '' : 's'}…`);
+  setStatus(chosen.length ? `Pulling ${chosen.length} file${chosen.length === 1 ? '' : 's'}…` : 'Looking for the API and Controller files…');
   $('go').disabled = true;
   const pull = (c, cfg) => fetchFile(c, cfg, conn);
   try {
     const results = await Promise.all(chosen.map(c => pull(c, c.part.cfg(conn))));
-    const apiPath = $('api').value.trim();
-
     setStatus('Looking for the API and Controller files…');
-    const ctlNote = await addApiController(results, apiPath, conn);
+    const ctlNote = await addApiController(results, method, conn);
     if (ctlNote) showFindResult(`<div class="find-route">${ctlNote}</div>`);
 
     // Second round: the Command classes named by the Controller methods' @CommandHandler or @MultipartHandler. Each is
@@ -2716,8 +2641,8 @@ $('form').addEventListener('submit', async e => {
     const byKey = Object.fromEntries(results.map(r => [r.key, r]));
     const content = k => (byKey[k] && byKey[k].content != null ? byKey[k].content : null);
     const controller = byKey.controller;
-    if (content('endpoint') != null && content('controller') != null && controller.loc) {
-      const first = Java.traceFlows({ endpoint: content('endpoint'), api: content('api'), controller: content('controller'), apiPath, handlerOf: listedHandlers(controller.loc) });
+    if (content('controller') != null && controller.loc) {
+      const first = Java.traceMethod({ method, api: content('api'), controller: content('controller'), handlerOf: listedHandlers(controller.loc) });
       const names = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.command).filter(Boolean))];
       const said = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.name).filter(Boolean))];
       if (names.length) setStatus(`Pulling the Command of ${said.join(', ')} named by the Controller's handler…`);
@@ -2766,9 +2691,10 @@ $('form').addEventListener('submit', async e => {
     if (ok.some(r => !r.offline)) loggedIn = true;
     if (all.some(r => r.status === 401)) loggedIn = false;
     updateState();
-    render(results, apiPath, handlers);
+    render(results, method, handlers);
     const failed = all.filter(r => r.error);
-    setStatus(copyNote(all) + (failed.length
+    if (!all.length) setStatus('Nothing pulled: no API or Controller file was filled in or found for this method (see the message under it).', true);
+    else setStatus(copyNote(all) + (failed.length
       ? `Pulled ${ok.length} of ${all.length} files. ${failed.map(r => `${r.label}: ${r.error}`).join(' ')}`
       : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`), failed.length > 0);
   } finally {
@@ -2776,11 +2702,11 @@ $('form').addEventListener('submit', async e => {
   }
 });
 
-function render(results, apiPath, handlers = {}) {
+function render(results, method, handlers = {}) {
   const files = Object.fromEntries(results.map(r => [r.key, r]));
   const src = k => (files[k] && files[k].content != null ? files[k].content : null);
-  const flows = Java.traceFlows({
-    endpoint: src('endpoint'), api: src('api'), controller: src('controller'), command: src('command'), apiPath,
+  const flows = Java.traceMethod({
+    method, api: src('api'), controller: src('controller'), command: src('command'),
     handlerOf: listedHandlers(files.controller && files.controller.loc),
   });
   // A Controller method's @CommandHandler(command = "X") (or @MultipartHandler) names the row's Command class, pulled as
@@ -2802,68 +2728,54 @@ function render(results, apiPath, handlers = {}) {
       call: `@${h.kind}Handler(${h.kind === 'Command' ? 'command' : 'handler'} = "${h.name}"${h.validator ? `, validator = "${h.validator}"` : ''})`,
     });
   }
-  // The country of each path, also looking at the other paths of the same Endpoint method.
   const codes = countryCodes();
-  const everyPath = src('endpoint') != null ? Java.traceFlows({ endpoint: src('endpoint') }).rows : [];
-  const endpointAt = files.endpoint && files.endpoint.loc ? files.endpoint.loc.path : '';
-  const countryOf = (r, path) => Country.ofEndpoint(apiPath, path, codes, everyPath.filter(x => r.endpoint && x.endpoint.declLine === r.endpoint.declLine).flatMap(x => x.paths), endpointAt);
-  const apiCountry = flows.rows.length && apiPath ? countryOf(flows.rows[0], flows.rows[0].paths[0]) : undefined;
-  showApiCountry(apiCountry);
-  const graph = Diagram.flowGraph({ rows: flows.rows, apiPath, country: apiCountry ? Country.label(apiCountry) : '' });
-  view = { files, flows, graph, apiPath, code: apiCode(apiPath), selected: 0, panes: {}, whole: {} };
-  // The repository traced and its bases. What the first defines comes first, so it is found before a base's.
-  const traced = files.endpoint && files.endpoint.loc ? files.endpoint : null;
-  view.family = traced ? familyFor(traced.loc) : [];
-  view.linkable = [['controller', 'Controller'], ['api', 'API']].flatMap(([key, label]) =>
-    (src(key) != null ? Java.findMethods(src(key)).map(m => ({ key, label, name: m.name, declLine: m.declLine })) : []));
+  const code = apiCode();
+  const graph = Diagram.methodGraph({ rows: flows.rows, method });
+  view = { files, flows, graph, method, code, selected: 0, panes: {}, whole: {} };
   $('result').hidden = false;
   showEc(store.get('ecTab') || 'process');
 
   const none = '<span class="none">—</span>';
   const notPulled = '<span class="none">not pulled</span>';
   const names = list => list.map(m => `${esc(m.name)}()`).join(', ') || none;
-  // How an API/Controller method was found: by the Endpoint method's name, or by following its calls.
-  const by = (r, k) => (r.linkedBy && r.linkedBy[k] === 'name' ? ' <small>(same name)</small>' : '');
-  const ofCountry = k => (files[k].loc && Country.ofFolder(files[k].loc.path, codes) ? ` ${folderTag(files[k].loc.path, apiCode(apiPath))}` : '');
-  const match = r => (r.match ? `<span class="pill ${r.match}">${r.match === 'exact' ? 'Exact match' : 'Matches end of API'}</span>` : none);
+  const ofCountry = k => (files[k].loc && Country.ofFolder(files[k].loc.path, codes) ? ` ${folderTag(files[k].loc.path, code)}` : '');
+  // A method found in a file: its class and line.
+  const inFile = (k, list) => (list.length ? list.map(m => `<code>${esc(flows.classes[k] || '')}</code> <small>line ${m.declLine}</small>`).join('<br>') + ofCountry(k) : none);
   // The Command: the class named by the Controller's handler (with its validator), else the calls found.
   const commandCell = r => {
     if (r.commandAuto) {
       const h = r.commandAuto.handler;
       const v = h.validator ? `; validator <code>${esc(h.validator)}</code>` : '';
-      return `<code>${esc(h.command)}</code>${r.commandAuto.error ? ` <span class="none">(${r.commandAuto.several ? 'several files' : 'not found'})</span>` : ''}${r.commandAuto.loc ? ` ${folderTag(r.commandAuto.loc.path, apiCode(apiPath))}`.trimEnd() : ''} <small>(@${h.kind}Handler${h.name === h.command ? '' : ` <code>${esc(h.name)}</code>`}${v})</small>`;
+      return `<code>${esc(h.command)}</code>${r.commandAuto.error ? ` <span class="none">(${r.commandAuto.several ? 'several files' : 'not found'})</span>` : ''}${r.commandAuto.loc ? ` ${folderTag(r.commandAuto.loc.path, code)}`.trimEnd() : ''} <small>(@${h.kind}Handler${h.name === h.command ? '' : ` <code>${esc(h.name)}</code>`}${v})</small>`;
     }
     return src('command') != null ? names(r.command) : notPulled;
   };
   $('flow').querySelector('tbody').innerHTML = flows.rows.map((r, i) => `
     <tr data-row="${i}" tabindex="0">
-      <td>${esc(r.methods.join(', ')) || none}</td>
-      <td>${r.paths.map(p => `<code>${esc(p)}</code> ${countryTag(countryOf(r, p))}`).join('<br>') || none}</td>
-      <td>${match(r)}</td>
-      <td>${r.endpoint ? `${esc(r.endpoint.name)}()` : none}</td>
-      <td>${src('api') != null ? names(r.api) + by(r, 'api') + ofCountry('api') : notPulled}</td>
-      <td>${src('controller') != null ? names(r.controller) + by(r, 'controller') + ofCountry('controller') : notPulled}</td>
+      <td><code>${esc(r.name)}()</code></td>
+      <td>${src('api') != null ? inFile('api', r.api) : notPulled}</td>
+      <td>${src('controller') != null ? inFile('controller', r.controller) : notPulled}</td>
       <td>${commandCell(r)}</td>
     </tr>`).join('') ||
-    `<tr><td colspan="7" class="none">${src('endpoint') == null ? 'The Endpoint file was not pulled.' : apiPath ? 'No Endpoint mapping matches this API.' : 'No mappings found in the Endpoint.'}</td></tr>`;
+    `<tr><td colspan="4" class="none">${src('api') == null && src('controller') == null ? 'No API or Controller file was pulled.' : method ? `No method ${esc(method)}() in the API or Controller file.` : 'No methods found in the API or Controller file.'}</td></tr>`;
 
-  const linked = flows.rows.filter(r => r.api.length || r.controller.length || r.command.length || r.commandAuto).length;
-  $('flow-state').textContent = flows.rows.length ? `${flows.rows.length} row${flows.rows.length === 1 ? '' : 's'}, ${linked} linked past the Endpoint` : '';
+  const linked = flows.rows.filter(r => r.command.length || r.commandAuto).length;
+  $('flow-state').textContent = flows.rows.length ? `${flows.rows.length} row${flows.rows.length === 1 ? '' : 's'}, ${linked} with a Command` : '';
   $('flow-state').className = 'state' + (linked ? ' ok' : '');
   const notes = [];
-  if (!apiPath && src('endpoint') != null) notes.push('No API given: listing every mapping in the Endpoint.');
-  if (apiPath && src('endpoint') != null && !flows.rows.length) notes.push('Showing the whole Endpoint file.');
-  const called = [flows.classes.api, flows.classes.controller].filter(Boolean);
-  if (called.length && flows.rows.length && !flows.rows.some(r => r.api.length || r.controller.length)) {
-    notes.push(`No calls to ${called.join(' or ')} were found in the Endpoint methods.`);
+  if (!method && flows.rows.length) notes.push(`No API method given: listing every method of the ${src('api') != null ? 'API' : 'Controller'} file.`);
+  if (method && src('api') != null && src('controller') != null && flows.rows.length) {
+    const r = flows.rows[0];
+    if (!r.api.length) notes.push(`No ${method}() in the API file.`);
+    if (!r.controller.length) notes.push(`No ${method}() in the Controller file.`);
   }
   if (flows.classes.command && flows.rows.length && !flows.rows.some(r => r.command.length || r.commandAuto)) {
-    notes.push(`No calls to ${flows.classes.command} were found in the ${src('controller') != null ? 'Controller' : 'Endpoint'} methods.`);
+    notes.push(`No calls to ${flows.classes.command} were found in the Controller methods.`);
   }
   $('flow-note').textContent = notes.join(' ');
   $('flow-note').hidden = !notes.length;
 
-  // Each code pane goes in its slot in the sub-tabs (Endpoint, API, Controller, Command).
+  // Each code pane goes in its slot in the sub-tabs (API, Controller, Command).
   for (const slot of document.querySelectorAll('#result .ec-slot')) slot.innerHTML = '';
   for (const key of FILE_ORDER) {
     if (!files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto))) continue;
@@ -2875,12 +2787,12 @@ function render(results, apiPath, handlers = {}) {
   select(0);
 }
 
-// ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), Endpoint, APIController (API, Controller,
-// Command). The choices are remembered in this browser. ----
+// ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), APIController (API, Controller, Command).
+// The choices are remembered in this browser. ----
 
-const EC_SUBS = { process: ['diagram', 'flow'], endpoint: ['endpoint'], apictl: ['api', 'controller', 'command'] };
+const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command'] };
 // Where each code pane is: [sub-tab, sub-sub-tab].
-const PANE_TAB = { endpoint: ['endpoint', 'endpoint'], api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'] };
+const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'] };
 
 function showEc(sub, subsub, focus = false) {
   if (!EC_SUBS[sub]) sub = 'process';
@@ -2965,20 +2877,21 @@ function jumpTo(key, line) {
 function drawDiagram() {
   const { graph, flows, files } = view;
   if (!graph.nodes.length) {
-    $('diagram').innerHTML = `<p class="diagram-empty">Nothing to draw: ${files.endpoint && files.endpoint.content != null
-      ? (view.apiPath ? 'no Endpoint mapping matches this API.' : 'no mappings found in the Endpoint.') : 'the Endpoint file was not pulled.'}</p>`;
+    const pulled = ['api', 'controller'].some(k => files[k] && files[k].content != null);
+    $('diagram').innerHTML = `<p class="diagram-empty">Nothing to draw: ${pulled
+      ? (view.method ? `no method ${esc(view.method)}() in the API or Controller file.` : 'no methods found.') : 'no API or Controller file was pulled.'}</p>`;
     $('diagram-state').textContent = '';
     return;
   }
   const lanes = {
-    endpoint: flows.classes.endpoint, api: flows.classes.api, controller: flows.classes.controller,
+    api: flows.classes.api, controller: flows.classes.controller,
     // The Command classes named by @CommandHandler, else the Command box's class.
     command: [...new Set(flows.rows.filter(r => r.commandAuto).map(r => r.commandAuto.handler.command))].join(', ') || flows.classes.command,
   };
   $('diagram').innerHTML = Diagram.toSvg(graph, { lanes, selected: flows.rows.length > 1 ? view.selected : null });
   const row = flows.rows[view.selected];
   $('diagram-state').textContent = flows.rows.length > 1 && row
-    ? `highlighted: ${row.methods.join(' ')} ${row.endpoint.name}() (select another row in Flow, or click a box)`
+    ? `highlighted: ${row.name}() (select another row in Flow, or click a box)`
     : '';
 }
 
@@ -3013,16 +2926,15 @@ function rowParts(key, row) {
   if (!row) return { ranges: [], marks: [] };
   // A Command named by @CommandHandler: the whole class, its declaration marked.
   if (key === 'command' && row.commandAuto) return { ranges: [], marks: [row.commandAuto.classLine] };
-  const found = (key === 'endpoint' ? [row.endpoint] : row[key]).filter(Boolean);
+  const found = (row[key] || []).filter(Boolean);
   const ranges = [];
   for (const [s, e] of found.map(m => [m.startLine, m.endLine]).sort((a, b) => a[0] - b[0])) {
     const prev = ranges[ranges.length - 1];
     if (prev && s <= prev[1] + 1) prev[1] = Math.max(prev[1], e);
     else ranges.push([s, e]);
   }
-  // Also mark the call lines: the Endpoint's calls onward, and the Command calls where they are.
+  // Also mark the Command calls where they are.
   const marks = found.map(m => m.declLine)
-    .concat(key === 'endpoint' ? row.callLines : [])
     .concat(key === row.commandFrom ? row.commandCallLines : [])
     .concat(key === 'controller' && row.commandAuto ? [row.commandAuto.handler.line] : []);
   return { ranges, marks };

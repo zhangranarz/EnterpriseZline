@@ -658,6 +658,69 @@ function traceFlows({ endpoint: endpointSrc = null, api: apiSrc = null, controll
   return { rows, classes };
 }
 
+// The trace from an API method name, without an Endpoint: one row per name, with the API and Controller methods of
+// that name, and the Command the Controller method names by @CommandHandler (or @MultipartHandler) or calls.
+// method: e.g. "processSubmitApi", "processSubmitApi()" or "PaymentApi.processSubmitApi"; empty: one row per method of
+// the API file (else of the Controller file). A name in neither file gives no row.
+function methodName(text) {
+  return String(text || '').trim().replace(/\(.*$/, '').split(/[.#:\s]/).filter(Boolean).pop() || '';
+}
+function traceMethod({ method = '', api: apiSrc = null, controller: controllerSrc = null, command: commandSrc = null, handlerOf = () => null } = {}) {
+  const classes = {
+    api: apiSrc && typeName(apiSrc),
+    controller: controllerSrc && typeName(controllerSrc),
+    command: commandSrc && typeName(commandSrc),
+  };
+  const ownMethods = (src, cls) => (src ? findMethods(src).filter(x => x.name !== cls) : []);
+  const callees = {
+    api: ownMethods(apiSrc, classes.api),
+    controller: ownMethods(controllerSrc, classes.controller),
+    command: ownMethods(commandSrc, classes.command),
+  };
+  const ctl = controllerSrc ? { code: stripComments(controllerSrc) } : null;
+  if (ctl) {
+    ctl.lineOf = lineIndex(ctl.code);
+    ctl.commandVars = typedVars(ctl.code, [classes.command]);
+  }
+  const has = list => name => list.some(x => x.name === name);
+  const wanted = methodName(method);
+  const names = wanted ? [wanted]
+    : [...new Set((callees.api.length ? callees.api : callees.controller).map(m => m.name))];
+  const node = (layer, m) => ({ layer, name: m.name, declLine: m.declLine });
+
+  const rows = [];
+  for (const name of names) {
+    const api = callees.api.filter(m => m.name === name);
+    const controller = callees.controller.filter(m => m.name === name);
+    if (!api.length && !controller.length) continue;
+    const row = {
+      name, api: api.map(m => ({ ...section(m), call: `${name}()` })), controller: controller.map(m => ({ ...section(m), call: `${name}()` })),
+      command: [], commandCallLines: [], edges: [], linkedBy: {},
+    };
+    if (api.length) row.linkedBy.api = 'name';
+    if (controller.length) row.linkedBy.controller = 'name';
+    // An API method is implemented by the Controller method of the same name.
+    for (const a of api) for (const c of controller) row.edges.push({ from: node('api', a), to: node('controller', c), kind: 'implements', call: 'implemented by' });
+    // The Command named by the Controller method's @CommandHandler or @MultipartHandler, if it has one.
+    for (const m of controller) {
+      const h = commandHandlerOf(controllerSrc, m, handlerOf(m.name));
+      if (h) { row.commandHandler = { ...h, method: m.name, declLine: m.declLine, startLine: m.startLine }; break; }
+    }
+    // Else the calls to the Command class in the Controller methods.
+    if (ctl && callees.command.length) {
+      row.commandFrom = 'controller';
+      for (const m of controller) {
+        const calls = callsIn(ctl.code, ctl.lineOf, m, ctl.commandVars, has(callees.command), [classes.command].filter(Boolean));
+        collect(row.command, callees.command, calls, row.edges, node('controller', m), 'command');
+        row.commandCallLines.push(...calls.map(c => c.line));
+      }
+      row.commandCallLines = [...new Set(row.commandCallLines)];
+    }
+    rows.push(row);
+  }
+  return { rows, classes, method: wanted };
+}
+
 // Whether a From URI names one of some Endpoint methods: it has "_name" as a whole name
 // (direct:xx.xx_processSubmitApi), or the name is all there is (direct:verifyUserSession).
 const namesOf = names => `(?:${names.map(n => n.replace(/\$/g, '\\$&')).join('|')})`;
@@ -820,8 +883,9 @@ function findApiFiles(apis, controllers, names, endpointCls, { rank = () => 0, p
   a = lowest(a);
   c = lowest(c);
   if (a.length === 1) c = narrow(c, x => belongs(x, a[0]));
-  const pair = a.length === 1 && c.length === 1 && belongs(c[0], a[0]) && (own(a[0]) || own(c[0]));
-  const result = rows => (rows.length === 1 ? { row: rows[0], sure: rank(rows[0]) < 2 && (own(rows[0]) || pair) } : rows.length ? { several: rows } : null);
+  const pair = a.length === 1 && c.length === 1 && belongs(c[0], a[0]) && (!word || own(a[0]) || own(c[0]));
+  // Without a class to compare with (endpointCls empty, e.g. traced from a method name), the one file that fits is sure.
+  const result = rows => (rows.length === 1 ? { row: rows[0], sure: rank(rows[0]) < 2 && (!word || own(rows[0]) || pair) } : rows.length ? { several: rows } : null);
   return { api: result(a), controller: result(c) };
 }
 
@@ -903,7 +967,7 @@ function componentTypes(src, constant = () => null) {
   });
 }
 
-const api = { analyse, findEndpoints, findMethods, declaredMethods, traceFlows, commandHandlerOf, methodHandlers, handlerClass, mainHandler, routeUriTest, findRouteSections, findRouteLines, matchEndpoints, findApiFiles, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
+const api = { analyse, findEndpoints, findMethods, declaredMethods, traceFlows, traceMethod, methodName, commandHandlerOf, methodHandlers, handlerClass, mainHandler, routeUriTest, findRouteSections, findRouteLines, matchEndpoints, findApiFiles, mappedTypes, joinPaths, constantFields, typeAt, splitTop, textOf, findClass, findClassForBean, normaliseApi, stripComments, componentTypes };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZJava = api;
 })();

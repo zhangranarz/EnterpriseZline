@@ -740,8 +740,8 @@ test('the process diagram has a box per step and an arrow per call', () => {
 
   // The SVG: a lane per layer, the selected row on, the other dimmed, and clickable boxes.
   const svg = Diagram.toSvg(graph, { lanes: flows.classes, selected: 1 });
-  assert.deepStrictEqual([...svg.matchAll(/dg-lane-title">([^<]+)</g)].map(m => m[1]), ['Request', 'Endpoint', 'Route', 'API', 'Controller', 'Command', 'Builder']);
-  for (const lane of ['Request', 'Endpoint', 'Route', 'API', 'Controller', 'Command', 'Builder']) assert.match(svg, new RegExp(`dg-lane-title">${lane}<`));
+  assert.deepStrictEqual([...svg.matchAll(/dg-lane-title">([^<]+)</g)].map(m => m[1]), ['API method', 'Endpoint', 'Route', 'API', 'Controller', 'Command', 'Builder']);
+  for (const lane of ['API method', 'Endpoint', 'Route', 'API', 'Controller', 'Command', 'Builder']) assert.match(svg, new RegExp(`dg-lane-title">${lane}<`));
   assert.match(svg, /class="dg-node dg-endpoint dg-on"[^>]*data-pane="endpoint"/);
   assert.match(svg, /class="dg-node dg-command dg-off"/);  // enquire() belongs to row 0
   assert.strictEqual((svg.match(/dg-response/g) || []).length, 2);
@@ -902,7 +902,7 @@ test('the diagram gets a Validator lane, and arrows that skip a lane go round th
   });
   const graph = Diagram.flowGraph({ rows: flows.rows, apiPath: '/enq/customer/portfolio/1' });
   const svg = Diagram.toSvg(graph, { lanes: flows.classes });
-  assert.deepStrictEqual([...svg.matchAll(/dg-lane-title">([^<]+)</g)].map(m => m[1]), ['Request', 'Endpoint', 'API', 'Controller', 'Command', 'Validator']);
+  assert.deepStrictEqual([...svg.matchAll(/dg-lane-title">([^<]+)</g)].map(m => m[1]), ['API method', 'Endpoint', 'API', 'Controller', 'Command', 'Validator']);
   // Controller -> Validator skips the Command lane, so it is drawn with a side-channel path (an "L" segment).
   const toValidator = [...svg.matchAll(/<path class="dg-edge dg-call[^"]*" d="([^"]+)"[^>]*><title>PortfolioRequestValidator\.check/g)];
   assert.strictEqual(toValidator.length, 2);
@@ -2425,4 +2425,37 @@ test('layers: constants, mapper XML, outbound calls and configuration of the dem
   assert.equal(rec.kind, 'record');
   assert.deepEqual(rec.fields.map(f => f.name), ['orderId', 'amount', 'currency']);
   assert.deepEqual(Layers.sqlTables('select a.x from A a, B b where 1 = 1'), ['A', 'B']);
+});
+
+test('Enterprise Trace from an API method name: API -> Controller -> Command, no Endpoint', () => {
+  const J = require('../public/shared/java');
+  const D = require('../public/shared/diagram');
+  const fs = require('fs');
+  const at = f => fs.readFileSync(path.join(__dirname, '..', 'samples/banking-api/src/main/java/com/api', f), 'utf8');
+  const files = { api: at('PaymentApi.java'), controller: at('PaymentController.java') };
+  assert.equal(J.methodName('PaymentApi.processSubmitApi(req)'), 'processSubmitApi');
+  assert.equal(J.methodName(' processSubmitApi() '), 'processSubmitApi');
+  const one = J.traceMethod({ method: 'processSubmitApi()', ...files });
+  assert.equal(one.method, 'processSubmitApi');
+  assert.equal(one.rows.length, 1);
+  const r = one.rows[0];
+  assert.equal(r.api.length, 1);
+  assert.equal(r.controller.length, 1);
+  assert.equal(r.commandHandler.command, 'SubmitApiCommand');
+  assert.ok(r.edges.some(e => e.kind === 'implements'));
+  // Without a name: one row per method of the API file.
+  assert.deepEqual(J.traceMethod(files).rows.map(x => `${x.name}:${x.commandHandler.command}`), ['processSubmitApi:SubmitApiCommand', 'processCancelApi:CancelApiCommand']);
+  // A name in neither file: no row. Only a Controller: it starts the row.
+  assert.equal(J.traceMethod({ method: 'nothing', ...files }).rows.length, 0);
+  const ctlOnly = J.traceMethod({ method: 'processSubmitApi', controller: files.controller });
+  assert.equal(ctlOnly.rows[0].api.length, 0);
+  const g = D.methodGraph({ rows: one.rows, method: one.method });
+  assert.deepEqual(g.edges.map(e => e.kind), ['call', 'implements']);
+  assert.equal(g.nodes.find(n => n.id === 'start').label, 'processSubmitApi()');
+  assert.equal(D.methodGraph({ rows: ctlOnly.rows, method: 'processSubmitApi' }).edges[0].to.split(':')[0], 'controller');
+  // The lists: without an Endpoint class to compare with, the one file that has the method is sure.
+  const row = (type, file, extra = {}) => ({ name: 'processSubmitApi', type, file, project: 'P', repo: 'r', ...extra });
+  const found = J.findApiFiles([row('PaymentApi', 'a/PaymentApi.java')], [row('PaymentController', 'a/PaymentController.java', { supers: ['PaymentApi'] })], ['processSubmitApi'], '');
+  assert.equal(found.api.sure, true);
+  assert.equal(found.controller.sure, true);
 });
