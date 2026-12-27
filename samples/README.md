@@ -54,6 +54,7 @@ API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Con
 
 - Pull `enterprise-app` with the **Branch** empty: *Scanned DEMO/enterprise-app: 49 files. 2 files in skipped folders … left out*: `target/generated-sources/annotations/…/OrderSubmitCommand.java` (a copy left in a build folder) and `.idea/workspace.xml`. Empty **Settings › Skip folders** and pull again: 51 files, and Endpoints › Processing has `OrderSubmitCommand` twice; **Restore the usual folders** puts it right.
 - Type `develop` in **Branch** and pull: *Scanned DEMO/enterprise-app @ develop: 50 files*; Endpoints › Processing also has `OrderHoldCommand` (`@Component("orders.hold")`, *Used by* `—`), a file only on that branch, and the links open the files `?at=refs/heads/develop`. Pulled shows *enterprise-app @ develop* next to *enterprise-app*. Branch `nope`: *Not found: DEMO/enterprise-app on branch nope*.
+- With that develop scan, in the Enterprise tab type `develop` in the APIController box's **Branch** and trace `/orders/hold`: `hold()` (only on develop) and its Command `OrderHoldCommand`, *by API path*, both pulled from develop (the panes say *DEMO/enterprise-app @ develop*). With the Branch empty, `hold` is *No method hold()…*, and the message says the Controller list was made on branch develop.
 - The mock serves a branch from `samples/_branches/<repository>/<branch>/`: its files over those of the repository (`main` and `master` are the repository itself; any other branch is not found).
 
 ## API path and Validator: the enterprise-app repository

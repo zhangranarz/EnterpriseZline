@@ -170,12 +170,12 @@ class Part {
     this.el.querySelector('.parts').style.setProperty('--cols',
       'minmax(6rem, 1.4fr) minmax(6rem, .7fr) minmax(8.5rem, 1fr)' + (ownPath ? '' : ' minmax(8rem, 2fr)') +
       (multi || !files.length ? '' : ' minmax(7rem, 1.3fr) minmax(5.5rem, .7fr)') + (opts.branch ? ' minmax(7rem, 1fr)' : ''));
-    // opts.branch (the Repository tab): a Branch after Path; empty for the default branch.
+    // opts.branch (the Repository and APIController boxes): a Branch at the end; empty for the default branch.
     if (opts.branch) {
       const label = document.createElement('label');
-      label.innerHTML = '<span>Branch</span><input class="p-branch" placeholder="default branch" autocomplete="off" spellcheck="false" title="The branch to scan, e.g. develop or release/2.1 (also a tag, refs/tags/v1, or a commit id). Empty: the default branch. The base repository is scanned on its default branch.">';
+      label.innerHTML = `<span>Branch</span><input class="p-branch" placeholder="default branch" autocomplete="off" spellcheck="false" title="${esc(opts.branch === true ? 'The branch, e.g. develop or release/2.1 (also a tag, refs/tags/v1, or a commit id). Empty: the default branch. A base repository stays on its default branch.' : opts.branch)}">`;
       this.el.querySelector('.parts').append(label);
-      this.$('branch').addEventListener('input', () => this.save());
+      this.$('branch').addEventListener('input', () => this.update());
     }
     if (ownPath) this.$('path').closest('label').remove();  // no Path for the whole box
     if (multi) this.el.append(this.$('msg'));
@@ -319,8 +319,10 @@ class Part {
   // The files to pull: those whose URL is filled in.
   fileUrls() { return this.files.filter(f => f.url.value.trim()).map(f => ({ key: f.key, label: f.label, url: f.url.value.trim(), part: this })); }
 
-  // The settings used to read this box's URLs (its own project and repository).
-  cfg(conn) { return { ...conn, project: this.$('project').value.trim(), repo: this.$('repo').value.trim() }; }
+  // The settings used to read this box's URLs (its own project, repository and branch).
+  cfg(conn) { return { ...conn, project: this.$('project').value.trim(), repo: this.$('repo').value.trim(), ...(this.ref() ? { branch: this.ref() } : {}) }; }
+  // The ref of its Branch, as Bitbucket takes it (Loc.branchRef); '' without a Branch (the default branch).
+  ref() { return this.$('branch') ? Loc.branchRef(this.$('branch').value, { baseUrl: $('conn-url').value.trim() }) : ''; }
 
   restore(saved) {
     this.$('project').value = saved.project || '';
@@ -410,7 +412,7 @@ class Part {
     const problems = [];
     for (const f of this.files) {
       const parts = {
-        baseUrl: $('conn-url').value.trim(), project: f.from ? f.from.project : this.$('project').value, repo: f.from ? f.from.repo : this.$('repo').value,
+        baseUrl: $('conn-url').value.trim(), project: f.from ? f.from.project : this.$('project').value, repo: f.from ? f.from.repo : this.$('repo').value, branch: f.from ? '' : this.ref(),
         path: f.path ? f.path.value : this.$('path').value, fileName: f.name.value, extension: f.ext.value,
       };
       if (!parts.fileName.trim()) { f.url.value = ''; continue; }  // no file: nothing to pull
@@ -557,7 +559,7 @@ const parts = [
     { key: 'controller', title: 'Controller File', label: 'Controller', placeholder: 'CustomerPortfolioController', pathPlaceholder: 'src/main/java/…' },
     { key: 'api', title: 'API File', label: 'API', placeholder: 'CustomerPortfolioApi', pathPlaceholder: 'src/main/java/…' },
     { key: 'command', title: 'Command File', label: 'Command', placeholder: 'CustomerPortfolioCommand', pathPlaceholder: 'src/main/java/…' },
-  ], { ownPath: true }),
+  ], { ownPath: true, branch: 'The branch of these files, e.g. develop (also a tag, refs/tags/v1, or a commit id); the Command and Validator found are pulled from it too. Empty: the default branch. A file of a base repository (tagged with its name) stays on its default branch.' }),
   // The Repository tab: which repository to scan (no files; Path is an optional folder).
   new Part('repoScan', 'Repository', [], { container: $('repo-box'), branch: true }),
 ];
@@ -1673,7 +1675,8 @@ function saveMethodIndex(prefix, scan, rows) {
   // The Controller's paths (class and method joined, e.g. /orders/submit) and HTTP methods: Enterprise Trace finds a method by
   // its API path with them. paths: [] for a method without a mapping.
   const pathsOf = r => ({ paths: r.mapping ? r.mapping.full : [], http: r.mapping ? r.mapping.methods : [] });
-  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(), version: 2,
+  // branch: the Branch it was scanned on ('' for the default one): Enterprise Trace says so when its box has another.
+  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, branch: scan.branch || '', at: Date.now(), version: 2,
     rows: rows.filter(r => !r.overridden).map(r => ({ type: r.type, name: r.name, line: r.line, file: r.file, supers: r.supers, ...(prefix === 'cf' ? { ...handlersOf(r), ...pathsOf(r) } : {}) })) };
   return saveIndex(methodIndexKey(prefix, scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
@@ -2718,6 +2721,16 @@ function methodForPath(api) {
   };
 }
 
+// The Controller list of a Controller file made on another branch than the file was pulled from: a sentence saying so, else ''.
+function listBranchNote(at) {
+  const row = at && controllerRows(at)[0];
+  if (!row || !row.ix) return '';
+  const listed = row.ix.branch || '';
+  const pulled = String(at.ref || '').replace(/^refs\/heads\//, '');
+  const name = b => (b ? `branch ${esc(b)}` : 'the default branch');
+  return listed === pulled ? '' : ` The Controller list was made on ${name(listed)}, but the file was pulled from ${name(pulled)}: set the Branch of the APIController box, or pull the repository again in the Repository tab.`;
+}
+
 // A method's handler in the Controller list, for Java.traceMethod.
 function listedHandlers(at) {
   const rows = controllerRows(at);
@@ -2743,7 +2756,7 @@ async function addApiController(results, method, conn, controller = null) {
   if (!where.repo) return 'APIController: pick the Project and Repository of the APIController box to look the files up.';
   const list = fillFromLists([method], where, false, controller);
   if (list.noList) return `APIController: no API File or Controller list was made yet: pull <code>${esc(where.repo)}</code> in the Repository tab first, or fill in the files.`;
-  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: '' });
+  const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, where) ? box.ref() : '' });
   results.push(...await Promise.all(list.filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: box }, cfgOf(at), conn))));
   return list.html;
 }
@@ -3046,7 +3059,7 @@ function render(results, method, handlers = {}, validators = {}, via = null) {
       <td>${commandCell(r)}</td>
       <td>${validatorCell(r)}</td>
     </tr>`).join('') ||
-    `<tr><td colspan="5" class="none">${src('api') == null && src('controller') == null ? 'No API or Controller file was pulled.' : method ? `No method ${esc(method)}() in the API or Controller file.` : 'No methods found in the API or Controller file.'}</td></tr>`;
+    `<tr><td colspan="5" class="none">${src('api') == null && src('controller') == null ? 'No API or Controller file was pulled.' : method ? `No method ${esc(method)}() in the API or Controller file.${listBranchNote(files.controller && files.controller.loc)}` : 'No methods found in the API or Controller file.'}</td></tr>`;
 
   const linked = flows.rows.filter(r => r.command.length || r.commandAuto).length;
   $('flow-state').textContent = flows.rows.length ? `${flows.rows.length} row${flows.rows.length === 1 ? '' : 's'}, ${linked} with a Command` : '';
@@ -3259,7 +3272,7 @@ function drawPane(key) {
   }
   q('pane-label').textContent = f.label;
   q('pane-file').textContent = f.loc ? f.loc.path.split('/').pop() : f.url;
-  q('pane-where').textContent = f.loc ? `${f.loc.project}/${f.loc.repo} · ${f.loc.path}` : '';
+  q('pane-where').textContent = f.loc ? `${f.loc.project}/${f.loc.repo}${f.loc.ref ? ` @ ${f.loc.ref.replace(/^refs\/heads\//, '')}` : ''} · ${f.loc.path}` : '';
   q('pane-open').hidden = !f.loc;
   if (f.loc) q('pane-open').href = f.loc.browseUrl;
   const msg = q('pane-msg');
