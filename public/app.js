@@ -1940,8 +1940,8 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'],
-    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Request, Response, Info, VO, Entity, …) in any other folder. Files that another list\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'], byNatureAll: true,
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Request, Response, Info, VO, Entity, …) in any folder, also one that another list shows (an entity of Domain). Other files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
@@ -1973,14 +1973,16 @@ function layerList(def) {
     const byNature = def.byNature || [];
     let taken = null;  // the files that the other lists' folders pick
     const takenByOthers = () => taken || (taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java'))));
-    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && byNature.includes((natureOfFile(scan, p) || {}).name) && !takenByOthers().has(p)) : [];
+    const isNamed = p => byNature.includes((natureOfFile(scan, p) || {}).name);
+    // byNatureAll (Model): every file of these natures, also one that another list's folders pick
+    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && isNamed(p) && (def.byNatureAll || !takenByOthers().has(p))) : [];
     const everything = [...inFolders, ...named];
     const isTest = Loc.isTestFile(scan.folder + '/');
     let files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - files.length;
     let others = 0;
     if (def.othersFirst) {
-      const kept = files.filter(p => !takenByOthers().has(p));
+      const kept = files.filter(p => !takenByOthers().has(p) || (def.byNatureAll && isNamed(p)));
       others = files.length - kept.length;
       files = kept;
     }
