@@ -2008,7 +2008,7 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', takes: ['Data'],
+    key: 'model', label: 'Model', group: 'components', folders: 'model, vo, dto', takes: ['Data'],
     about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],

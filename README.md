@@ -127,7 +127,7 @@ A name says what a file is meant to be, not what its code does: a badly named cl
 
 The results are in sub-tabs under the button: **Folders** (the tree above), **Endpoints**, **Components** and **DB Config**, each with its count (for Endpoints and Components, the counts of their sub-sub-tabs added up) (`…` while it is still reading). One shows at a time; click one, or use the arrow keys. The last one chosen is remembered in the browser and stays chosen when you pull again.
 
-**Endpoints** has the lists of how a request comes in: **Controller** (opens by default; the choice is remembered), **API File**, **Endpoint**, **Router**, **Validator** and **Model**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Web**, **Messaging & Jobs**, **Support**, **Templates** and **Util**. Endpoint to Model and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
+**Endpoints** has the lists of how a request comes in: **Controller** (opens by default; the choice is remembered), **API File**, **Endpoint**, **Router** and **Validator**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Model**, **Web**, **Messaging & Jobs**, **Support**, **Templates** and **Util**. Endpoint to Validator and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
 
 Reading many files takes time (about a minute per 1,500, depending on Bitbucket): each list shows how far it is and about how long it still takes, and its **Map …** button is a **Stop** button meanwhile; what was read until then is kept, and the note says the list is not complete. A file is read once per scan, so mapping again with other folder names, or after Stop, only reads the new ones. When Bitbucket asks to slow down (HTTP 429), the tool waits and goes on. A list too big for the browser's storage works in the Enterprise Trace tab until the page is reloaded; the note says so.
 
@@ -139,14 +139,13 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 
 **Components › Util** lists the classes of every `.java` file under a folder named `util` or `utils`, at any depth (its subfolders too; test files under `src/test` are left out; change the names in **Java files under folders**, separated by commas, and click **Map util**), with these columns: **Component** (the Spring `@Component("name")` value, also of `@Service`, `@Repository`, `@Controller`, `@Configuration` and `@Named`, which are shown next to it; a name in a constant is looked up in the repository; for a bare `@Component`, Spring's default name, the class name with a lower-case first letter (as it is when it starts with two capitals, like `AMLCheck`), marked *(default)*; **N/A** without one), **Country** (by a folder of the file, see *Countries*), **Class** (package and class name, tagged *Processor* when it implements Camel's `Processor` or `AsyncProcessor`, itself or through a parent class in the repository; of a file with several classes, the main one and any other that is a component or a Processor), **Java file** (the file name, linked to the class line) and **File path** (the folder the file is in). Sorted by Component; then the Processors without one, and the other classes last. A component name on two classes is marked *duplicate*, unless they are for different countries. **Copy** copies the list tab-separated. The list is saved in the browser (the **Util index**). Utils in a folder of another name, e.g. `remittance`: **Util** shows the folders with files named `…Processor.java`, `…Util.java`, `…Utils.java`, `…Utility.java` or `…Utilities.java` that the list does not cover, with their number; click **+ remittance (12)** to add one to its folders, or **+ all** for every such file. The folder boxes of all lists take folder names, names with `*` (`remit*`), folders in a row (`base/remittance`) and file names (`*Utils.java` in any folder, `base/*Utils.java` anywhere under one), separated by commas. For a folder that holds mostly other files, the button adds only those files, in that last form.
 
-**The folder lists** (Endpoint to Model under Endpoints; Processing to Support under Components): one list per usual Enterprise folder, read from the code (no compiling, nothing sent anywhere): what each class is and what it does. Each list has its own folder box (a folder name at any depth of the path; `data/mapper` is `mapper` inside `data`; the same forms as the other lists), a **Map …** button (Stop while reading) and **Copy**; test files under `src/test` are left out. The tab of each list shows its rows.
+**The folder lists** (Endpoint to Validator under Endpoints; Processing to Support under Components): one list per usual Enterprise folder, read from the code (no compiling, nothing sent anywhere): what each class is and what it does. Each list has its own folder box (a folder name at any depth of the path; `data/mapper` is `mapper` inside `data`; the same forms as the other lists), a **Map …** button (Stop while reading) and **Copy**; test files under `src/test` are left out. The tab of each list shows its rows.
 
 | List | Folders to start with | Columns |
 |---|---|---|
 | Endpoints › Endpoint | `endpoint, endpoints` | as Processing |
 | Endpoints › Router | `router, routers` | as Processing |
 | Endpoints › Validator | `api/validator, validator, validators` | as Processing |
-| Endpoints › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields |
 | Components › Processing | `processing, processor, processors` | Class, Component (the bean name: `@Component("orders.submit")`, `@Service`, `@Named`, …, or Spring's default name, marked *(default)*), Type (interface, `@Component`, `@Service`, extends, implements), Methods (the public ones), Uses (fields that are `@Autowired`, `@Inject`, `@Resource` or `final`, and constructor parameters), Java file (linked to the class line), File path |
 | Components › Service | `service, services` | as Processing |
 | Components › DAO | `dao, data/mapper, mapper, repository` (`.java` and `.xml`) | Name, Type (`@Mapper`, `@Repository`, `extends JpaRepository<…>`, or *MyBatis XML*), Methods / SQL ids (an XML mapper's `<select>`, `<insert>`, `<update>`, `<delete>` ids, linked to their line), Tables (after FROM, JOIN, INTO, UPDATE, also in `@Select("…")`; a Spring Data repository's entity) |
@@ -154,6 +153,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Components › Integration | `integration, client, clients, gateway` | Class, Type (with `@FeignClient`), Calls (`restTemplate.postForObject(…)`, `webClient.get(…)`, … and a Feign interface's `GET /path → method()`, linked to their line), URLs / settings (paths and URLs in strings, `${…}` keys), Uses |
 | Components › Config | `config, configuration` | Class, Type, Beans (each `@Bean` method: its name or `@Bean("name")`, and type), Settings (`@ConfigurationProperties` prefix, `${…}` keys) |
 | Components › Constants | `constants, constant` | Class, Constant, Value: one row per `static final` field (every field of an interface) and enum value |
+| Components › Model | `model, vo, dto` | Class, Type (`@Entity`, `@Table(name = …)`, Lombok `@Data`, `@Value`, `@Builder`, record, enum), Fields |
 | Components › Web | `filter(s), interceptor(s), aspect(s), handler(s), exception(s)` | as Processing |
 | Components › Messaging & Jobs | `listener(s), event(s), job(s), consumer(s), producer(s)` | as Processing |
 | Components › Support | `support` | as Processing |
@@ -168,7 +168,6 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Endpoint | Endpoint | |
 | Router | Router | |
 | Validator | Validator | |
-| Model | Data | |
 | Processing | Command, Processor | |
 | Service | Service | |
 | DAO | DAO, DAOImpl, Mapper, Mapper[XML], Mapper[Helper] | Repo |
@@ -176,6 +175,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Integration | Integration, Generator | Processor, Config, Data |
 | Config | Config, Resolver | |
 | Constants | Constants | Constants[NA] |
+| Model | Data | |
 | Web | Filter, Interceptor, Aspect, Handler, Exception | |
 | Messaging & Jobs | Listener, Producer, Consumer, Event, Job | |
 | Support | Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup, Template (the `.java` classes) | |
