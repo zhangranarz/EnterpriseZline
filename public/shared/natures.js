@@ -50,7 +50,6 @@ const DEFAULT = [
   'Interceptor=*Interceptor.java',
   'Aspect=*Aspect.java',
   'Job=*Job.java, *Scheduler.java, *Task.java',
-  'Factory=*Factory.java',
   'Converter=*Converter.java, *Transformer.java',
   'Facade=*Facade.java',
   'Producer=*Producer.java',
@@ -71,7 +70,7 @@ const DEFAULT = [
   'Repo=*Repository.java',
   'Config=*Properties.java',
   '# Data: the classes that hold data, for the API or the database',
-  'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Enums.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java, *Status.java, *Message.java',
+  'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Enums.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java, *Status.java, *Message.java, *Factory.java',
   '# MyBatis mapper XML by its name',
   'Mapper[XML]=*Mapper.xml, *Dao.xml, *DAO.xml',
   '# 2) A name that no ending above fits: by a word in it, in the same order (PaymentControllerV2.java is a Controller, OrderDAOWrapper.java a DAO).',
@@ -109,7 +108,6 @@ const DEFAULT = [
   'Interceptor=*Interceptor*.java',
   'Aspect=*Aspect*.java',
   'Job=*Job*.java, *Scheduler*.java, *Task*.java',
-  'Factory=*Factory*.java',
   'Converter=*Converter*.java, *Transformer*.java',
   'Facade=*Facade*.java',
   'Producer=*Producer*.java',
@@ -127,7 +125,7 @@ const DEFAULT = [
   'Integration=*Client*.java',
   'Repo=*Repository*.java',
   'Config=*Properties*.java',
-  'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Enums*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java, *Status*.java, *Message*.java',
+  'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Enums*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java, *Status*.java, *Message*.java, *Factory*.java',
   '# 3) Only then by folder: a file that no name rule above fits, by the folder it is in or one of the folders above it (the nearest wins)',
   'CI=.github/workflows/*.yml, .github/workflows/*.yaml',
   'Swagger=api/**/*.yml, api/**/*.yaml',
@@ -194,8 +192,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '842e79f0';
+const DEFAULT_HASH = '3a800342';
 const OLD_DEFAULTS = new Set([
+  '842e79f0',
   '0dde8f70',
   '88771c6f',
   '5f967a99',
