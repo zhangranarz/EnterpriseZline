@@ -106,6 +106,7 @@ Each file has a tag with its probable **nature**, from the end of its file name 
 | Utils, Publisher, Generator, Processor, Exception, Setup, Handler, Builder, Template, Endpoint | ending in `Utils` or `Util` (both Utils), `Publisher`, `Generator`, `Processor`, `Exception`, `Setup`, `Handler`, `Builder`, `Template`, `Endpoint` (a `.java` file; `.vm` and `.ftl` files are Template by their type) |
 | Constants, Constant, Integration, Repo, Config | ending in `Constants`; `Constant`; `Client`; `Repository`; `Properties` |
 | Validator | any other `.java` file under a folder `validator` or `validators`, also in its subfolders: `api/validator/OrderRules.java`, `validator/sub/AmountCheck.java` (a name with its own rule keeps it: `validator/OrderRequest.java` is Data) |
+| Config | any other `.java` file under a folder `config` or `configuration`, also in its subfolders: `config/WebSecurity.java`, `config/db/PoolSetting.java`, `integration/config/PayBeans.java` (a name with its own rule keeps it: `config/DbSetup.java` is Setup) |
 | Mapper[Helper] | a `.java` file ending in `Helper` under a folder `mapper`, at any depth: `data/mapper/OrderHelper.java` (a `Helper` elsewhere gets its folder's `[NA]` name) |
 | Data | any other `.java` file under a folder `vo`, `model`, `entity` or `entities`, at any depth: `vo/EvaTransa.java`, `model/payment/Card.java`, `entity/TranRec.java` (a nearer folder with its own rule wins: `entity/dao/X.java` is DAO) |
 | DAO | any other `.java` file under a folder `dao`, at any depth: `dao/TranHelper.java` |
