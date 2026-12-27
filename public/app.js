@@ -418,7 +418,7 @@ class Part {
   }
 }
 
-// The Files section (APIController, Command): Expand / Hide, remembered in this
+// The Files section (the APIController box: API, Controller and Command Files): Expand / Hide, remembered in this
 // browser; its heading lists the files filled in, so a hidden section still shows what will be pulled.
 function drawFilesSummary() {
   const boxes = [...document.querySelectorAll('#sections fieldset')].map(fs => {
@@ -463,7 +463,7 @@ const apiCode = () => {
 };
 function apictlPath() {
   const box = parts.find(p => p.key === 'apictl');
-  const urls = box.fileUrls();
+  const urls = box.fileUrls().filter(u => u.key !== 'command');
   const c = urls.find(u => u.key === 'api') || urls[0];
   try { return c ? Loc.resolveLocation(c.url, box.cfg(connection())).path : ''; } catch { return ''; }
 }
@@ -532,17 +532,34 @@ $('natures-reset').addEventListener('click', () => { $('natures').value = Nature
 
 const parts = [
   // Each has its own Path: the interface and the class implementing it can be in different folders.
+  // The Command File is its third row (it was a box of its own): in another repository (a base) it is tagged with it (from).
   new Part('apictl', 'APIController', [
     { key: 'api', title: 'API File', label: 'API', placeholder: 'CustomerPortfolioApi', pathPlaceholder: 'src/main/java/…' },
     { key: 'controller', title: 'Controller File', label: 'Controller', placeholder: 'CustomerPortfolioController', pathPlaceholder: 'src/main/java/…' },
+    { key: 'command', title: 'Command File', label: 'Command', placeholder: 'CustomerPortfolioCommand', pathPlaceholder: 'src/main/java/…' },
   ], { ownPath: true }),
-  new Part('command', 'Command', [{ key: 'command', title: 'File', label: 'Command', placeholder: 'CustomerPortfolioCommand' }]),
   // The Repository tab: which repository to scan (no files; Path is an optional folder).
   new Part('repoScan', 'Repository', [], { container: $('repo-box') }),
 ];
 // A new box starts with the project and repository of the APIController box (or of the old Endpoint box).
 const firstSaved = store.json('part.apictl') || store.json('part.endpoint') || {};
 for (const p of parts) p.restore(store.json('part.' + p.key) || { project: firstSaved.project, repo: firstSaved.repo });
+// The Command box of before: its file moves into the Command File row of the APIController box (once).
+{
+  const old = store.json('part.command');
+  const apictl = parts.find(p => p.key === 'apictl');
+  const row = apictl.files.find(f => f.key === 'command');
+  const was = old && old.files && old.files.command;
+  if (was && was.fileName && !row.name.value.trim()) {
+    row.name.value = was.fileName;
+    row.path.value = old.path || '';
+    if (typeof was.extension === 'string') { row.ext.value = was.extension; row.extSelect.value = EXTENSIONS.includes(was.extension) || !was.extension ? was.extension : OTHER; row.ext.hidden = row.extSelect.value !== OTHER; }
+    const same = (old.project || '') === apictl.$('project').value.trim() && (old.repo || '') === apictl.$('repo').value.trim();
+    row.from = same || !old.repo ? null : { project: old.project, repo: old.repo };
+    apictl.save();
+  }
+  if (old) store.remove('part.command');
+}
 store.remove('part.endpoint');
 const refreshAll = () => parts.forEach(p => p.refresh());
 
@@ -2544,7 +2561,8 @@ function setFileRow(box, row, { file, project, repo }, ext) {
 
 // ---- The APIController box, filled in from the API method during Pull ----
 
-const apictlRows = () => parts.find(p => p.key === 'apictl').files;
+// The API and Controller File rows (not the Command File row).
+const apictlRows = () => parts.find(p => p.key === 'apictl').files.filter(f => f.key !== 'command');
 const emptyApictl = () => apictlRows().filter(f => !f.name.value.trim() && !f.url.value.trim());
 
 // The empty API and Controller Files filled in from the API File and Controller lists: the files with a method of
@@ -2671,19 +2689,14 @@ function listedHandlers(at) {
   return name => (rows.find(r => r.name === name && r.handler) || {}).handler || null;
 }
 
-// Puts a Java file in the Command box. at: { project, repo, path }.
+// Puts a Java file in the Command File row of the APIController box (tagged with its repository when it is another one).
+// at: { project, repo, path }.
 function fillCommandBox(at) {
-  const box = parts.find(p => p.key === 'command');
-  const segs = at.path.split('/');
-  box.$('project').value = at.project;
-  box.$('repo').value = at.repo;
-  box.files[0].name.value = segs.pop().replace(/\.java$/i, '');
-  box.$('path').value = segs.join('/');
-  box.files[0].ext.value = '.java';
-  box.files[0].extSelect.value = '.java';
-  box.files[0].ext.hidden = true;
-  box.refresh();
-  rememberFilled(box, box.files);
+  const box = parts.find(p => p.key === 'apictl');
+  const row = box.files.find(f => f.key === 'command');
+  setFileRow(box, row, { file: at.path, project: at.project, repo: at.repo }, '.java');
+  refreshBox(box, [row]);
+  rememberFilled(box, [row]);
 }
 
 // The empty API and Controller Files, found by the API method in the Repository's API File and Controller lists,
@@ -2826,7 +2839,7 @@ $('form').addEventListener('submit', async e => {
       if (names.length) setStatus(`Pulling the Command of ${said.join(', ')} named by the Controller's handler…`);
       const at = controller.loc;
       const listed = controllerRows(at);
-      const pullAt = w => pull({ key: 'command', label: 'Command', url: w.path, part: parts.find(p => p.key === 'command') },
+      const pullAt = w => pull({ key: 'command', label: 'Command', url: w.path, part: parts.find(p => p.key === 'apictl') },
         { ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, at) ? at.ref : '' });
       const find = async name => {
         const inBox = results.find(r => r.key === 'command' && r.content != null && r.loc && r.loc.path.split('/').pop() === `${name}.java`);

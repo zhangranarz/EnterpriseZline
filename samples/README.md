@@ -18,7 +18,7 @@ In **Repository**, pick Repository `banking-api` and click **Pull from Bitbucket
 
 ## Try it in the Enterprise tab
 
-Pull `ecomm-services` in **Repository** first (for its API File and Controller lists). Then, in the Enterprise tab, pick Repository `ecomm-services` in the APIController box and fill in the Command box (Project `DEMO`, Path `src/main/java/com/example/ecomm/enq/command`, File `CustomerPortfolioCommand`): this Controller calls its Command, so there is no `@CommandHandler` to find it by.
+Pull `ecomm-services` in **Repository** first (for its API File and Controller lists). Then, in the Enterprise tab, pick Repository `ecomm-services` in the APIController box and fill in its **Command File** row (Path `src/main/java/com/example/ecomm/enq/command`, File `CustomerPortfolioCommand`): this Controller calls its Command, so there is no `@CommandHandler` to find it by.
 
 Then type an **API method** and click **Pull from Bitbucket**:
 
@@ -48,7 +48,7 @@ Here the Command is not typed in: it is found from the Controller. Repository `b
 | APIController | `src/main/java/com/api` | API File `PaymentApi`, Controller File `PaymentController` (or leave both empty: found from the lists) |
 | Command | *(leave empty)* | |
 
-API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Controller method has `@CommandHandler(command = "SubmitApiCommand", validator = "SubmitApiValidator")`, so `src/main/java/com/processing/impl/SubmitApiCommand.java` (the Controller's folder without `api`, plus `processing/impl`) is pulled, and the Command box is filled in with it. Try `processCancelApi` too: its `@CommandHandler` is written over three lines and leads to `CancelApiCommand`. The validator `SubmitApiValidator` has no file in this demo: the **Validator** column says *not found*, and so does the status line.
+API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Controller method has `@CommandHandler(command = "SubmitApiCommand", validator = "SubmitApiValidator")`, so `src/main/java/com/processing/impl/SubmitApiCommand.java` (the Controller's folder without `api`, plus `processing/impl`) is pulled, and the **Command File** row of the APIController box is filled in with it. Try `processCancelApi` too: its `@CommandHandler` is written over three lines and leads to `CancelApiCommand`. The validator `SubmitApiValidator` has no file in this demo: the **Validator** column says *not found*, and so does the status line.
 
 ## API path and Validator: the enterprise-app repository
 
