@@ -1380,7 +1380,9 @@ function methodList(prefix, folders, columns, read) {
     const run = ++runs;
     const entries = el('folder').value.trim() || folders;
     const isTest = Loc.isTestFile(scan.folder + '/');
-    const files = [scan, ...scan.parents].flatMap((s, level) => Loc.filesInFolders(s.files, folderNames(entries), '.java').filter(p => isTest || !Loc.isTestFile(p))
+    // This repository: by the list rule (listMembers: also every file of its nature, in any folder); its bases: by folder.
+    const inFolders = s => Loc.filesInFolders(s.files, folderNames(entries), '.java');
+    const files = [scan, ...scan.parents].flatMap((s, level) => (level ? inFolders(s) : listMembers(scan, prefix, inFolders(s), '.java').files).filter(p => isTest || !Loc.isTestFile(p))
       .map(p => ({ file: Family.nameFrom(scan, s, p), level })));
     Family.markOverrides(files, r => [classPath(r)]);
     const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
@@ -1669,7 +1671,7 @@ function componentList(prefix, folders, oldFolders = '') {
     const run = ++current;
     const folder = $(prefix + '-folder').value.trim() || folders;
     // The folders and every folder under them; test files only when the scan is of a test folder.
-    const everything = Loc.filesInFolders(scan.files, folderNames(folder), '.java');
+    const everything = listMembers(scan, prefix, Loc.filesInFolders(scan.files, folderNames(folder), '.java'), '.java').files;
     const all = Loc.isTestFile(scan.folder + '/') ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - all.length;
     const list = all.slice(0, MAX_LIST_FILES);
@@ -1850,7 +1852,23 @@ const classRow = (info, extra = {}) => ({ name: info.name, fqcn: fqcnOf(info), t
 
 const LAYERS = [
   {
-    key: 'validator', label: 'Validator', group: 'endpoints', folders: 'api/validator, validator, validators',
+    key: 'endpoint', label: 'Endpoint', group: 'endpoints', folders: 'endpoint, endpoints', takes: ['Endpoint'],
+    about: 'The classes where a request comes in (a name ending in Endpoint): their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+  },
+  {
+    key: 'router', label: 'Router', group: 'endpoints', folders: 'router, routers', takes: ['Router'],
+    about: 'The classes that send a request on (a name ending in Router, or under a router folder): their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+  },
+  {
+    key: 'validator', label: 'Validator', group: 'endpoints', folders: 'api/validator, validator, validators', takes: ['Validator'],
     about: 'The classes that check a request before it is handled: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
@@ -1858,15 +1876,15 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'], byNatureAll: ['Command', 'Processor'],
-    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command and Processor file (a name ending in Command or Processor, or under a command or processor folder) in any folder, also one that another list shows',
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing, processor, processors', takes: ['Command', 'Processor'],
+    about: 'The classes that run a step of the business flow: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'service', label: 'Service', group: 'components', folders: 'service, services',
+    key: 'service', label: 'Service', group: 'components', folders: 'service, services', takes: ['Service', 'ServiceImpl'],
     about: 'The service classes and interfaces: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
@@ -1874,8 +1892,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], byNature: ['DAO', 'Mapper', 'Mapper[XML]'], byNatureAll: ['DAO', 'Mapper', 'Mapper[XML]'],
-    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name. Also every DAO, Mapper and Mapper[XML] file (a name ending in DAO, Dao or Mapper; a mapper XML) in any folder, also one that another list shows',
+    key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], takes: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]'],
+    about: 'The data access classes and MyBatis mapper XML files: their methods or SQL ids, and the tables they name',
     head: ['Name', 'Type', 'Methods / SQL ids', 'Tables', 'File', 'File path'],
     read: (info, text, file) => {
       if (/\.xml$/i.test(file)) {
@@ -1894,7 +1912,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.ops.map(o => o.text).join('; '), r.tables.join(', ')],
   },
   {
-    key: 'domain', label: 'Domain', group: 'components', folders: 'domain/entity, domain/repo, entity, entities',
+    key: 'domain', label: 'Domain', group: 'components', folders: 'domain/entity, domain/repo, entity, entities', takes: ['Repo'],
     about: 'The entities and repositories (domain/entity, domain/repo): the fields of an entity, the methods of a repository',
     head: ['Class', 'Type', 'Fields / methods', 'Java file', 'File path'],
     read: info => {
@@ -1905,7 +1923,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.items.join('; ')],
   },
   {
-    key: 'integration', label: 'Integration', group: 'components', folders: 'integration, client, clients, gateway',
+    key: 'integration', label: 'Integration', group: 'components', folders: 'integration, client, clients, gateway', takes: ['Integration', 'Generator'],
     about: 'The classes that call other systems: the calls, the URLs and settings they use',
     head: ['Class', 'Type', 'Calls', 'URLs / settings', 'Uses', 'Java file', 'File path'],
     read: (info, text) => {
@@ -1916,8 +1934,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.calls.map(o => o.text).join('; '), r.urls.map(o => o.text).join('; '), r.uses.join(', ')],
   },
   {
-    key: 'config', label: 'Config', group: 'components', folders: 'config, configuration', byNature: ['Config'], byNatureAll: ['Config'],
-    about: 'The configuration classes: the beans they make and the settings they read. Also every Config file (a name ending in Config or Properties) in any folder, also one that another list shows',
+    key: 'config', label: 'Config', group: 'components', folders: 'config, configuration', takes: ['Config', 'Resolver'],
+    about: 'The configuration classes: the beans they make and the settings they read',
     head: ['Class', 'Type', 'Beans', 'Settings', 'Java file', 'File path'],
     read: (info, text) => {
       const c = Layers.configOf(info, text);
@@ -1927,7 +1945,7 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.beans.map(b => `${b.name} (${b.type})`).join('; '), r.keys.map(k => k.text).join(', ')],
   },
   {
-    key: 'constants', label: 'Constants', group: 'components', folders: 'constants, constant',
+    key: 'constants', label: 'Constants', group: 'components', folders: 'constants, constant', takes: ['Constants', 'Constant'],
     about: 'The constants and enum values, one row each',
     head: ['Class', 'Constant', 'Value', 'Java file', 'File path'],
     read: info => {
@@ -1940,12 +1958,36 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'], byNatureAll: ['Data'],
-    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Enum, Request, Response, Info, VO, Entity, …) in any folder, also one that another list shows (an entity of Domain). Other files that another list\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', takes: ['Data'],
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
     cols: r => [r.fqcn, r.type, (r.fields.length ? r.fields : r.constants).join('; ')],
+  },
+  {
+    key: 'web', label: 'Web', group: 'components', folders: 'filter, filters, interceptor, interceptors, aspect, aspects, handler, handlers, exception, exceptions', takes: ['Filter', 'Interceptor', 'Aspect', 'Handler', 'Exception'],
+    about: 'The classes around each web request: Filter, Interceptor, Aspect, Handler and Exception (by their names or folders): their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+  },
+  {
+    key: 'messaging', label: 'Messaging & Jobs', group: 'components', folders: 'listener, listeners, event, events, job, jobs, consumer, consumers, producer, producers', takes: ['Listener', 'Producer', 'Consumer', 'Event', 'Job'],
+    about: 'The classes that send or receive messages and events, and the scheduled jobs: Listener, Producer, Consumer, Event and Job (with Scheduler and Task): their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+  },
+  {
+    key: 'support', label: 'Support', group: 'components', folders: 'support', takes: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'],
+    about: 'The other helper classes, by their names: Factory, Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup and Template: their methods and what they use',
+    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
 ];
 
@@ -1964,31 +2006,18 @@ function layerList(def) {
     if (!repoScan) return;
     $(prefix + '-table').querySelector('tbody').innerHTML = self.rows.map(r => `<tr>${def.cells(r)}${fileCells(r, r.line)}</tr>`).join('');
   }
-  // The files of this layer: by its folders, without test files, and (Model) without those another layer picks.
-  // byNature: also the files of these natures (Settings › File natures) in any other folder, e.g. reqresvo/ReqsVO.java for Model.
+  // The files of this list (listMembers): every file of its natures (takes), wherever it is, and the files in its folders,
+  // less those whose nature another list takes; without test files.
   self.filesOf = scan => {
     const ext = def.ext || '.java';
     const inFolders = Loc.filesInFolders(scan.files, folderNames(box.value.trim() || def.folders), ext);
     const seen = new Set(inFolders);
-    const byNature = def.byNature || [];
-    let taken = null;  // the files that the other lists' folders pick
-    const takenByOthers = () => taken || (taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java'))));
-    const natureName = p => (natureOfFile(scan, p) || {}).name;
-    // byNatureAll (Data for Model, Command for Processing, Config for Config): every file of these natures, also one that another list's folders pick
-    const inAll = p => (def.byNatureAll || []).includes(natureName(p));
-    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && byNature.includes(natureName(p)) && (inAll(p) || !takenByOthers().has(p))) : [];
-    const everything = [...inFolders, ...named];
+    const { files: everything, dropped } = listMembers(scan, prefix, inFolders, ext);
     const isTest = Loc.isTestFile(scan.folder + '/');
-    let files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
+    const files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - files.length;
-    let others = 0;
-    if (def.othersFirst) {
-      const kept = files.filter(p => !takenByOthers().has(p) || inAll(p));
-      others = files.length - kept.length;
-      files = kept;
-    }
     const byName = files.filter(p => !seen.has(p)).length;
-    return { files, tests, others, byName };
+    return { files, tests, others: dropped, byName };
   };
   let current = 0;
   async function map() {
@@ -2005,7 +2034,7 @@ function layerList(def) {
     const folder = box.value.trim() || def.folders;
     if (!list.length) {
       $(prefix + '-state').textContent = '';
-      note(`No ${[].concat(def.ext || '.java').join(' or ')} file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}${others ? ` (except ${others} that another list picks)` : ''}. Change the folder names (several: separate with commas) and click ${$(prefix + '-go').textContent}.`);
+      note(`No ${(def.takes || []).length ? `${def.takes.join(', ')} file (Settings › File natures) and no ` : ''}${[].concat(def.ext || '.java').join(' or ')} file is under a folder named ${quoteNames(folder)} here${tests ? ` (except ${tests} under src/test)` : ''}${others ? ` (except ${others} whose nature another list takes)` : ''}. Change the folder names (several: separate with commas) and click ${$(prefix + '-go').textContent}.`);
       layersState();
       return;
     }
@@ -2039,8 +2068,8 @@ function layerList(def) {
       listNote.incomplete(all, list, stopped),
       notClass ? `${notClass} file${notClass === 1 ? ' has' : 's have'} no class (or no mapper) to list.` : '',
       tests ? `${tests} test file${tests === 1 ? '' : 's'} (src/test) left out.` : '',
-      others ? `${others} file${others === 1 ? '' : 's'} left out: another list's folders pick ${others === 1 ? 'it' : 'them'}.` : '',
-      byName ? `${byName} file${byName === 1 ? '' : 's'} in other folders, by ${byName === 1 ? 'its' : 'their'} nature (${def.byNature.join(', ')}).` : '',
+      others ? `${others} file${others === 1 ? '' : 's'} in these folders left out: ${others === 1 ? 'its' : 'their'} nature belongs to another list.` : '',
+      byName ? `${byName} file${byName === 1 ? '' : 's'} in other folders, by ${byName === 1 ? 'its' : 'their'} nature (${def.takes.join(', ')}).` : '',
       listNote.failed(failed),
     ].filter(Boolean).join(' '), failed.length > 0);
     layersState();
@@ -2133,21 +2162,43 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'] };
+const LAYER_NATURES = { endpoint: ['Endpoint'], router: ['Router'], validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'],
+  web: ['Filter', 'Interceptor', 'Aspect', 'Handler', 'Exception'], messaging: ['Listener', 'Producer', 'Consumer', 'Event', 'Job'],
+  support: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
   ...[...layerLists.filter(l => l.def.group === 'endpoints'), ...layerLists.filter(l => l.def.group === 'components')].map(l => ({ key: l.prefix, label: l.def.label, box: l.prefix + '-folder', folders: l.def.folders, ext: l.def.ext || '.java', natures: LAYER_NATURES[l.def.key] || [], files: scan => l.filesOf(scan).files, map: () => l.map() })),
-  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher'], map: () => utilList.map() },
+  { key: 'um', label: 'Util', box: 'um-folder', folders: 'util, utils', ext: '.java', natures: ['Utils', 'Publisher', 'Helper'], map: () => utilList.map() },
 ];
 // The lists a file is in, by the folder boxes as they are now (test files only when the scan is of a test folder).
+// What a list takes by nature: every file of these natures, wherever it is (API File: names ending in Api only).
+const LIST_TAKES = { af: ['Api'], cf: ['Controller'], um: ['Utils', 'Publisher', 'Helper'] };
+const takesOf = key => LIST_TAKES[key] || (LAYERS.find(d => `ly-${d.key}` === key) || {}).takes || [];
+// The rule of every list: (1) every file of its natures (takesOf), wherever it is, also one that another list shows;
+// (2) the files in its folders (inFolders), less those whose nature another list takes and this one is not meant for.
+// dropped: how many of inFolders were left out by (2).
+function listMembers(scan, key, inFolders, ext) {
+  const lists = repoLists();
+  const own = takesOf(key);
+  const accepts = new Set([...own, ...((lists.find(l => l.key === key) || {}).natures || [])]);
+  const elsewhere = new Set(lists.filter(l => l.key !== key).flatMap(l => takesOf(l.key)));
+  const nameOf = p => (natureOfFile(scan, p) || {}).name;
+  const keep = inFolders.filter(p => { const n = nameOf(p); return !n || accepts.has(n) || !elsewhere.has(n); });
+  const kept = new Set(keep);
+  const exts = [].concat(ext).map(x => x.toLowerCase());
+  const isTest = Loc.isTestFile(scan.folder + '/');
+  const fits = p => { const n = natureOfFile(scan, p); return !!n && own.includes(n.name) && !(key === 'af' && n.pattern !== '*Api.java'); };
+  const named = own.length ? scan.files.filter(p => !kept.has(p) && exts.some(x => p.toLowerCase().endsWith(x)) && (isTest || !Loc.isTestFile(p)) && fits(p)) : [];
+  return { files: [...keep, ...named], named: named.length, dropped: inFolders.length - keep.length };
+}
 const listsOfFile = (scan, path) => {
   const boxes = repoLists().map(l => $(l.box).value.trim() || l.folders);
-  const sign = JSON.stringify(boxes);
+  const sign = JSON.stringify(boxes) + `\n${store.get('natures')}\n${store.get('countries')}`;
   if (!scan.inLists || scan.inLists.sign !== sign) {
     const isTest = Loc.isTestFile(scan.folder + '/');
     const files = isTest ? scan.files : scan.files.filter(p => !Loc.isTestFile(p));
-    scan.inLists = { sign, sets: repoLists().map((l, i) => ({ list: l, files: new Set(l.files ? l.files(scan) : Loc.filesInFolders(files, folderNames(boxes[i]), l.ext)) })) };
+    scan.inLists = { sign, sets: repoLists().map((l, i) => ({ list: l, files: new Set(l.files ? l.files(scan) : listMembers(scan, l.key, Loc.filesInFolders(files, folderNames(boxes[i]), l.ext), l.ext).files) })) };
   }
   return scan.inLists.sets.filter(s => s.files.has(path)).map(s => s.list);
 };
