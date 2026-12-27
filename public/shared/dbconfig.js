@@ -1,9 +1,10 @@
 // Repository › DB Config: the parameters a repository reads from a database table, e.g.
 //   MAX_COUNT = ParamUtil.getParam("SYSTEM.MAX_COUNT")  ->  SELECT PARAM_VALUE FROM APP_PARAMS WHERE PARAM_CODE = 'SYSTEM.MAX_COUNT'
-// The tables are rows the user adds and removes (DB Name, DB Country, DB Table, Reference column, Value column, Java call);
+// The tables are rows the user adds and removes (DB Name, DB Country, DB Table, Reference column, Value column, Java call,
+// DB Parameter, DB Configured value); for the time being the page shows them as a reference table only (findParams is not used);
 // DB Country is a country code (SG, VN, …) or Regional (for all countries).
 // Pure functions, shared by the browser page and the Node tests.
-//   parseRows(json)                  the saved rows, cleaned: [{ db, country, table, column, value, call }]
+//   parseRows(json)                  the saved rows, cleaned: [{ db, country, table, column, value, call, param, configured }]
 //   stringConstants(src)             the String constants of a Java file: Map NAME and Class.NAME -> value
 //   findParams(src, file, rows, code, consts)  what a .java or .xml file reads from those tables:
 //       [{ kind: 'call'|'sql', key, expr, usedAs, line, row }]  (row: the index of the table row)
@@ -13,8 +14,8 @@
   const Layers = typeof module === 'object' && module.exports ? require('./layers') : window.EnterpriseZLayers;
 
   // Invented, for the demo repository; the user's own rows replace them (kept in the browser only).
-  const DEFAULT_ROWS = [{ db: 'DEMO_DB', country: 'Regional', table: 'APP_PARAMS', column: 'PARAM_CODE', value: 'PARAM_VALUE', call: 'ParamUtil.getParam' }];
-  const FIELDS = ['db', 'country', 'table', 'column', 'value', 'call'];
+  const DEFAULT_ROWS = [{ db: 'DEMO_DB', country: 'Regional', table: 'APP_PARAMS', column: 'PARAM_CODE', value: 'PARAM_VALUE', call: 'ParamUtil.getParam', param: 'SYSTEM.MAX_COUNT', configured: '100' }];
+  const FIELDS = ['db', 'country', 'table', 'column', 'value', 'call', 'param', 'configured'];
   const REGIONAL = 'Regional';
   // 'sg' -> 'SG'; '', 'regional', 'all' -> 'Regional'.
   const countryOf = c => { const v = String(c == null ? '' : c).trim(); return !v || /^(regional|all)$/i.test(v) ? REGIONAL : v.toUpperCase(); };

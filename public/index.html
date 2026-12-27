@@ -286,25 +286,17 @@
       <section id="dbc-result" class="card repo-sub" data-sub="dbconfig" role="tabpanel" aria-labelledby="sub-dbconfig" hidden>
         <div class="card-title rf-title">DB Config <span id="dbc-state" class="state"></span>
           <span class="rf-all">
-            <button id="dbc-go" type="button">Find parameters</button>
             <button id="dbc-copy" type="button" hidden>Copy</button>
           </span>
         </div>
-        <p class="note">The parameters the code reads from a database table, e.g. <code>MAX_COUNT = ParamUtil.getParam("SYSTEM.MAX_COUNT")</code>, which reads <code>SELECT PARAM_VALUE FROM APP_PARAMS WHERE PARAM_CODE = 'SYSTEM.MAX_COUNT'</code>. Describe each table below (one row per database and country; DB Country Regional for all countries), then <b>Find parameters</b>. The rows are kept in this browser only; no database is connected.</p>
+        <p class="note">A reference table of the parameters kept in database tables, e.g. <code>SYSTEM.MAX_COUNT</code>, read by <code>ParamUtil.getParam("SYSTEM.MAX_COUNT")</code> as <code>SELECT PARAM_VALUE FROM APP_PARAMS WHERE PARAM_CODE = 'SYSTEM.MAX_COUNT'</code>. One row per parameter, database and country (DB Country Regional for all countries). The rows are kept in this browser only: no database is connected, and put no password here.</p>
         <div class="table-wrap">
           <table id="dbc-tables" class="dbc-tables">
-            <thead><tr><th>DB Name</th><th>DB Country</th><th>DB Table</th><th>Reference column</th><th>Value column</th><th>Java call</th><th></th></tr></thead>
+            <thead><tr><th>DB Name</th><th>DB Country</th><th>DB Table</th><th>Reference column</th><th>Value column</th><th>Java call</th><th>DB Parameter</th><th>DB Configured value</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
         <p class="dbc-actions"><button id="dbc-add" type="button">+ Add row</button></p>
-        <p id="dbc-note" class="note" hidden></p>
-        <div class="table-wrap">
-          <table id="dbc-table" hidden>
-            <thead><tr><th>Parameter</th><th>Country</th><th>DB Name</th><th>DB Table</th><th>Reference column</th><th>Value column</th><th>Used as</th><th>Found by</th><th>File</th><th>File path</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
       </section>
       </div>
       </div>

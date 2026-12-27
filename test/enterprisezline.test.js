@@ -2387,7 +2387,7 @@ test('DB Config: the parameters read from a database table, by the Java call and
   // The saved rows: cleaned; none saved -> the demo row; all removed -> none.
   assert.deepStrictEqual(D.parseRows(''), rows);
   assert.deepStrictEqual(D.parseRows('[]'), []);
-  assert.deepStrictEqual(D.parseRows([{ db: ' X ', table: 'T', extra: 1 }]), [{ db: 'X', country: 'Regional', table: 'T', column: '', value: '', call: '' }]);
+  assert.deepStrictEqual(D.parseRows([{ db: ' X ', table: 'T', extra: 1 }]), [{ db: 'X', country: 'Regional', table: 'T', column: '', value: '', call: '', param: '', configured: '' }]);
   assert.deepStrictEqual([D.callOf('ParamUtil.getParam'), D.callOf('getParam()'), D.callOf('a b')], [{ cls: 'ParamUtil', method: 'getParam' }, { cls: '', method: 'getParam' }, null]);
 });
 

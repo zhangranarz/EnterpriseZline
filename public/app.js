@@ -950,7 +950,6 @@ function openScan(scan) {
   familyFinders.clear();
   showRepoTab('pulled');
   $('repo-subs').hidden = false;
-  dbConfig.clear();
   showRepoSub(store.get('repoSub') || 'folders');
   drawRepoTree();
   drawPulled();
@@ -1088,8 +1087,6 @@ $('export-go').addEventListener('click', async () => {
       if (!s.family) await prepare(s);
       await openScan(s);
       await listsIdle();
-      // DB Config is read when its tab is opened: for the export, now (the files already read are not read again).
-      if (dbConfig.scan !== s || reading.get('dbc-go')) await dbConfig.map();
       const now = new Date();
       const sheets = Off.workbook({ bitbucket: connection().baseUrl || offline.bitbucket, tables: repoTables(s), repo: {
         project: s.project, repo: s.repo, folder: s.folder, base: baseTexts()[baseKey(s)] || (s.copy ? s.copy.base : ''),
@@ -1100,7 +1097,7 @@ $('export-go').addEventListener('click', async () => {
       done.push(`${name} (${bytes.length < 1048576 ? `${Math.max(1, Math.round(bytes.length / 1024))} KB` : `${(bytes.length / 1048576).toFixed(1)} MB`})`);
     }
     if (back && back !== repoScan) openScan(back);
-    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, Controller, API File, the layers (Endpoint to Templates), Util, DB Config, DB Tables and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
+    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, Controller, API File, the layers (Endpoint to Templates), Util, DB Config and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
   } catch (err) {
     say(`Export failed: ${err.message}`, true);
   } finally {
@@ -1122,8 +1119,7 @@ function repoTables(scan) {
     ...layerLists.filter(l => l.def.group === 'endpoints').map(l => ({ name: l.def.label, about: `Endpoints › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     ...layerLists.filter(l => l.def.group === 'components').map(l => ({ name: l.def.label, about: `Components › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     { name: 'Util', about: 'Components › Util: the classes of the Util list', rows: utilList.table() },
-    { name: 'DB Config', about: 'DB Config: the parameters the code reads from a database table, by the Java call and by the SQL', rows: dbConfig.table() },
-    { name: 'DB Tables', about: 'DB Config: the table rows the parameters were looked for with (as described in this browser)', rows: dbConfig.tablesTable() },
+    { name: 'DB Config', about: 'DB Config: the parameters kept in database tables, as typed in this browser (a reference table)', rows: dbConfig.table() },
   ];
 }
 
@@ -2174,15 +2170,21 @@ function layerList(def) {
   });
   return self;
 }
-// ---- Repository › DB Config: the parameters the code reads from a database table (shared/dbconfig.js) ----
-// The tables are rows the user adds and removes, kept in this browser (dbTables); no database is connected.
-// The Java and XML files are read when the tab is opened (once per scan) or with Find parameters.
+// ---- Repository › DB Config: a reference table of the parameters kept in database tables (shared/dbconfig.js) ----
+// The rows are typed by the user (added and removed), kept in this browser (dbTables); no database is connected and,
+// for the time being, the code is not searched for them.
 const DbConfig = window.EnterpriseZDbConfig;
-const DBC_COLS = [['db', 'DB Name', 'APP_DB'], ['country', 'DB Country', ''], ['table', 'DB Table', 'APP_PARAMS'], ['column', 'Reference column', 'PARAM_CODE'], ['value', 'Value column', 'PARAM_VALUE'], ['call', 'Java call', 'ParamUtil.getParam']];
+const DBC_COLS = [['db', 'DB Name', 'APP_DB'], ['country', 'DB Country', ''], ['table', 'DB Table', 'APP_PARAMS'], ['column', 'Reference column', 'PARAM_CODE'],
+  ['value', 'Value column', 'PARAM_VALUE'], ['call', 'Java call', 'ParamUtil.getParam'], ['param', 'DB Parameter', 'SYSTEM.MAX_COUNT'], ['configured', 'DB Configured value', '100']];
 const dbConfig = (() => {
-  const self = { rows: [], scan: null, tables: DbConfig.parseRows(store.get('dbTables') || null), open, clear, map };
-  const note = (text, bad = false) => { $('dbc-note').textContent = text; $('dbc-note').className = 'note' + (bad ? ' error' : ''); $('dbc-note').hidden = !text; };
+  const self = { tables: DbConfig.parseRows(store.get('dbTables') || null), open };
   const save = () => store.set('dbTables', JSON.stringify(self.tables));
+  const state = () => {
+    const n = self.tables.length;
+    $('dbc-state').textContent = n ? `${n} row${n === 1 ? '' : 's'}` : '';
+    $('dbc-state').className = 'state' + (n ? ' ok' : '');
+    $('dbc-copy').hidden = !n;
+  };
   function drawTables() {
     // DB Country: the codes of Settings › Countries, and Regional (for all countries); a saved code no longer there stays a choice.
     const codes = countryCodes();
@@ -2192,114 +2194,36 @@ const dbConfig = (() => {
     $('dbc-tables').querySelector('tbody').innerHTML = self.tables.map((t, i) => `<tr>${DBC_COLS.map(([f, label, hint]) => f === 'country' ? `<td>${country(t, i)}</td>` :
       `<td><input data-i="${i}" data-f="${f}" value="${esc(t[f])}" placeholder="${esc(hint)}" aria-label="${esc(label)}, row ${i + 1}" autocomplete="off" spellcheck="false"></td>`).join('')}` +
       `<td><button type="button" data-del="${i}" title="Remove this row" aria-label="Remove row ${i + 1}">Remove</button></td></tr>`).join('') ||
-      `<tr><td colspan="${DBC_COLS.length + 1}" class="none">No table: + Add row.</td></tr>`;
+      `<tr><td colspan="${DBC_COLS.length + 1}" class="none">No row: + Add row.</td></tr>`;
+    state();
   }
-  const changed = () => { save(); if (self.scan) note('The tables changed: Find parameters again.'); };
   $('dbc-tables').addEventListener('input', e => {
     const x = e.target.closest('[data-f]');
     if (!x) return;
     self.tables[+x.dataset.i][x.dataset.f] = x.value.trim();
-    changed();
+    save();
   });
-  $('dbc-tables').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-f]')) { e.preventDefault(); map(); } });
   $('dbc-tables').addEventListener('click', e => {
     const b = e.target.closest('[data-del]');
     if (!b) return;
     self.tables.splice(+b.dataset.del, 1);
+    save();
     drawTables();
-    changed();
   });
   $('dbc-add').addEventListener('click', () => {
     self.tables.push(Object.fromEntries(DbConfig.FIELDS.map(f => [f, f === 'country' ? DbConfig.REGIONAL : ''])));
-    drawTables();
     save();
+    drawTables();
     $('dbc-tables').querySelector(`[data-i="${self.tables.length - 1}"]`).focus();
   });
+  // Settings › Countries may have changed: the choices of DB Country are drawn again.
+  function open() { drawTables(); }
   drawTables();
-  function clear() {
-    current++;
-    const job = reading.get('dbc-go');
-    if (job) job.stop();
-    self.rows = [];
-    self.used = [];
-    self.scan = null;
-    $('dbc-table').hidden = true;
-    $('dbc-copy').hidden = true;
-    $('dbc-state').textContent = '';
-    note('');
-  }
-  function open() { drawTables(); if (repoScan && self.scan !== repoScan && !reading.get('dbc-go')) map(); }
-  const shown = r => r.t.country;
-  const cells = r => [
-    r.key ? `<code>${esc(r.key)}</code>` : r.expr ? `<code>${esc(r.expr)}</code> <span class="none">${r.kind === 'sql' ? '(by a parameter)' : '(not a text)'}</span>` : noValue('The SQL names the table, but not the reference column'),
-    r.t.country === DbConfig.REGIONAL ? `<span title="For all countries${r.code ? `; the file is for ${esc(r.code)}` : ''}">Regional</span>` : esc(r.t.country),
-    esc(r.t.db) || noValue('No DB Name'), esc(r.t.table) || noValue('No DB Table'), esc(r.t.column) || noValue('No reference column'), esc(r.t.value) || noValue('No value column'),
-    r.usedAs ? `<code>${esc(r.usedAs)}</code>` : noValue('Not put in a field or variable'),
-    r.kind === 'sql' ? `SQL${r.expr ? ` <code>${esc(r.expr)}</code>` : ''}` : `<code>${esc(r.by)}</code>`,
-  ].map(c => `<td>${c}</td>`).join('');
-  const cols = r => [r.key || r.expr, shown(r), r.t.db, r.t.table, r.t.column, r.t.value, r.usedAs, r.kind === 'sql' ? `SQL ${r.expr}`.trim() : r.by];
-  let current = 0;
-  async function map() {
-    if (!repoScan) return;
-    const scan = repoScan, run = ++current;
-    self.scan = scan;
-    self.rows = [];
-    $('dbc-table').hidden = true;
-    $('dbc-copy').hidden = true;
-    $('dbc-state').className = 'state';
-    const tables = self.tables.map(t => ({ ...t }));
-    self.used = tables;
-    if (!tables.some(t => t.table || DbConfig.callOf(t.call))) {
-      $('dbc-state').textContent = '';
-      note('Add a row with a DB Table or a Java call (Class.method) to look for.');
-      return;
-    }
-    const isTest = Loc.isTestFile(scan.folder + '/');
-    const all = scan.files.filter(p => /\.(java|xml)$/i.test(p) && (isTest || !Loc.isTestFile(p)));
-    const list = all.slice(0, MAX_LIST_FILES);
-    $('dbc-state').textContent = 'reading…';
-    note('');
-    const conn = connection(), failed = [], texts = new Map();
-    const stopped = await readList('dbc', list, () => run === current, failed, async file => {
-      const res = await readScanned(scan, file, conn);
-      if (run !== current) return;
-      if (res.error) failed.push(`${file.split('/').pop()}: ${res.error}`);
-      else texts.set(file, res.content);
-    });
-    if (run !== current) return;
-    // The String constants of every Java file, for a key in a constant of another class (Keys.MAX_COUNT).
-    const consts = new Map();
-    for (const [file, text] of texts) if (/\.java$/i.test(file)) for (const [k, v] of DbConfig.stringConstants(text)) if (k.includes('.') || !consts.has(k)) consts.set(k, v);
-    const files = new Set();
-    for (const [file, text] of texts) {
-      const code = (Country.ofFolder(plainPath(file), countryCodes()) || {}).code || '';
-      const found = DbConfig.findParams(text, file, tables, code, consts);
-      if (found.length) files.add(file);
-      const browse = browseUrlOf(scan, file);
-      for (const f of found) self.rows.push({ ...f, t: tables[f.row], code, file, browse });
-    }
-    const byText = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
-    self.rows.sort((a, b) => (!a.key - !b.key) || byText(a.key || a.expr, b.key || b.expr) || byText(shown(a), shown(b)) || byText(a.t.db, b.t.db) || byText(a.file, b.file) || a.line - b.line);
-    $('dbc-table').querySelector('tbody').innerHTML = self.rows.map(r => `<tr>${cells(r)}${fileCells(r, r.line)}</tr>`).join('');
-    $('dbc-table').hidden = !self.rows.length;
-    $('dbc-copy').hidden = !self.rows.length;
-    const keys = new Set(self.rows.filter(r => r.key).map(r => r.key)).size;
-    $('dbc-state').textContent = `${self.rows.length} row${self.rows.length === 1 ? '' : 's'}, ${keys} parameter${keys === 1 ? '' : 's'} in ${files.size} file${files.size === 1 ? '' : 's'}`;
-    $('dbc-state').className = 'state' + (self.rows.length ? ' ok' : '');
-    note([
-      listNote.incomplete(all, list, stopped),
-      self.rows.length ? '' : `None of the ${texts.size} .java and .xml files calls ${tables.map(t => t.call).filter(Boolean).join(', ') || 'the Java call'} or names ${tables.map(t => t.table).filter(Boolean).join(', ') || 'the table'} in its SQL.`,
-      listNote.failed(failed),
-    ].filter(Boolean).join(' '), failed.length > 0);
-  }
-  mapButton('dbc', map);
-  self.used = [];
-  self.tablesTable = () => [DBC_COLS.map(c => c[1]), ...self.used.map(t => DBC_COLS.map(([f]) => oneLine(t[f])))];
-  self.table = () => [['Parameter', 'Country', 'DB Name', 'DB Table', 'Reference column', 'Value column', 'Used as', 'Found by', 'File', 'File path'], ...self.rows.map(r => [...cols(r), ...fileCols(r)].map(oneLine))];
+  self.table = () => [DBC_COLS.map(c => c[1]), ...self.tables.map(t => DBC_COLS.map(([f]) => oneLine(t[f])))];
   $('dbc-copy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(tsv(self.table()));
-      setRepoStatus(`${self.rows.length} rows of DB Config copied (tab-separated, pastes into Excel).`);
+      setRepoStatus(`${self.tables.length} rows of DB Config copied (tab-separated, pastes into Excel).`);
     } catch {
       setRepoStatus('Clipboard not available in this browser.', true);
     }
