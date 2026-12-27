@@ -63,7 +63,7 @@ const DEFAULT = [
   'Mapper[Helper]=mapper/**/*Helper.java',
   'Utils=*Helper.java',
   'Constants=*Constants.java, *Constant.java',
-  'Integration=*Client.java',
+  'Integration=*Client.java, *Gateway.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
   '# Data: the classes that hold data, for the API or the database',
@@ -116,7 +116,7 @@ const DEFAULT = [
   'Event=*Event*.java',
   'Utils=*Helper*.java',
   'Constants=*Constants*.java, *Constant*.java',
-  'Integration=*Client*.java',
+  'Integration=*Client*.java, *Gateway*.java',
   'Repo=*Repository*.java',
   'Config=*Properties*.java',
   'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Enums*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java, *Status*.java, *Message*.java, *Factory*.java, *Policy*.java',
@@ -186,8 +186,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '008a7c51';
+const DEFAULT_HASH = 'd22fcfeb';
 const OLD_DEFAULTS = new Set([
+  '008a7c51',
   '9b22fe4e',
   '5a5162d2',
   '13dd4d26',
