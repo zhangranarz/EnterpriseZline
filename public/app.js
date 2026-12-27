@@ -1940,8 +1940,8 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data', 'Model'], byNatureAll: ['Data', 'Model'],
-    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Request, Response, Info, VO, Entity, …) and every Model file (an enum: a name ending in Enum or Enums) in any folder, also one that another list shows (an entity of Domain). Other files that another list\'s folders pick are left out',
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'], byNatureAll: ['Data'],
+    about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Enum, Request, Response, Info, VO, Entity, …) in any folder, also one that another list shows (an entity of Domain). Other files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.fields.length ? r.fields : r.constants)}</td>`,
@@ -2133,7 +2133,7 @@ const CHECK = '\u0001check';
 // The lists of the Repository tab that pick files by folder, with the natures (Settings › File natures) whose files
 // they are meant to have. map: reads the list again.
 // The natures (Settings › File natures) each layer is meant to have, its own first.
-const LAYER_NATURES = { validator: ['Validator'], model: ['Data', 'Model'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'] };
+const LAYER_NATURES = { validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
