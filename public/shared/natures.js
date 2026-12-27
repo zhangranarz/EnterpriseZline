@@ -55,6 +55,10 @@ const DEFAULT = [
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
+  '# Any other .java file with Command starting a word in its name (OrderCommandStep.java): Command',
+  'Command=*Command*.java',
+  '# Any other .java file under a folder command or commands (any depth, also its subfolders): Command',
+  'Command=command/**/*.java, commands/**/*.java',
   '# Any other .java file under a folder api (any depth, also its subfolders): Api',
   'Api=api/**/*.java',
   '# Any other .java file under a folder validator or validators (any depth, also its subfolders): Validator',
@@ -104,8 +108,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '51d8bdea';
+const DEFAULT_HASH = '813b22c3';
 const OLD_DEFAULTS = new Set([
+  '51d8bdea',
   '51b81f62',
   '96f785d3',
   'cc886565',
