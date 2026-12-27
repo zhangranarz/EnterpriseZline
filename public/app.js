@@ -1916,8 +1916,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.calls.map(o => o.text).join('; '), r.urls.map(o => o.text).join('; '), r.uses.join(', ')],
   },
   {
-    key: 'config', label: 'Config', group: 'components', folders: 'config, configuration',
-    about: 'The configuration classes: the beans they make and the settings they read',
+    key: 'config', label: 'Config', group: 'components', folders: 'config, configuration', byNature: ['Config'], byNatureAll: ['Config'],
+    about: 'The configuration classes: the beans they make and the settings they read. Also every Config file (a name ending in Config or Properties) in any folder, also one that another list shows',
     head: ['Class', 'Type', 'Beans', 'Settings', 'Java file', 'File path'],
     read: (info, text) => {
       const c = Layers.configOf(info, text);
@@ -1974,7 +1974,7 @@ function layerList(def) {
     let taken = null;  // the files that the other lists' folders pick
     const takenByOthers = () => taken || (taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java'))));
     const natureName = p => (natureOfFile(scan, p) || {}).name;
-    // byNatureAll (Data for Model, Command for Processing): every file of these natures, also one that another list's folders pick
+    // byNatureAll (Data for Model, Command for Processing, Config for Config): every file of these natures, also one that another list's folders pick
     const inAll = p => (def.byNatureAll || []).includes(natureName(p));
     const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && byNature.includes(natureName(p)) && (inAll(p) || !takenByOthers().has(p))) : [];
     const everything = [...inFolders, ...named];
