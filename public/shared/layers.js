@@ -6,6 +6,7 @@
 //   httpCalls(src)   outbound calls: { calls: [{ text, line }], urls: [{ text, line }], keys: [{ text, line }] }
 //   configOf(info)   @Bean methods and settings: { beans: [{ name, type, line }], keys: [{ text, line }] }
 //   sqlTables(sql)   the tables named in SQL
+//   templateOf(src, file)  a FreeMarker (.ftl) or Velocity (.vm) template: { kind, variables, includes, macros }, each [{ text, line }]
 (function () {
   'use strict';
 
@@ -318,7 +319,34 @@
     return { beans, keys };
   }
 
-  const api = { mask, javaClass, constantsOf, mapperXml, annotatedSql, httpCalls, configOf, sqlTables, simpleType };
+  // A FreeMarker (.ftl) or Velocity (.vm) template, from its text: the values it fills in (${order.id}, $customer.name;
+  // not its own loop and set names), the templates it pulls in (<#include>, <#import>, #parse, #include) and the
+  // macros it defines. Comments (<#-- -->, ## and #* *#) are left out, keeping their lines.
+  function templateOf(src, file = '') {
+    const velocity = /\.vm$/i.test(file);
+    const blank = m => m.replace(/[^\n]/g, ' ');
+    const text = String(src || '').replace(velocity ? /#\*[\s\S]*?\*#|##[^\n]*/g : /<#--[\s\S]*?-->/g, blank);
+    const lineAt = i => text.slice(0, i).split('\n').length;
+    const all = (rx, pick = m => m[1]) => [...text.matchAll(rx)].map(m => ({ text: pick(m), line: lineAt(m.index) }));
+    const once = list => list.filter((x, i) => x.text && list.findIndex(y => y.text === x.text) === i);
+    const locals = new Set(velocity
+      ? [...all(/#foreach\s*\(\s*\$!?\{?(\w+)/g), ...all(/#set\s*\(\s*\$!?\{?(\w+)/g)].map(x => x.text)
+      : [...all(/<#list\s+[^>]*?\bas\s+(\w+)(?:\s*,\s*(\w+))?/g), ...all(/<#list\s+[^>]*?\bas\s+\w+\s*,\s*(\w+)/g), ...all(/<#(?:assign|local|global)\s+(\w+)/g)].map(x => x.text));
+    // Macro parameters are its own names too: <#macro row item total>, #macro(row $item $total).
+    const params = velocity ? all(/#macro\s*\(\s*\w+([^)]*)\)/g) : all(/<#macro\s+\w+([^>]*)>/g);
+    for (const p of params) for (const n of p.text.match(/\w+/g) || []) locals.add(n);
+    const vars = velocity
+      ? all(/\$!?\{?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g)
+      : [...all(/\$\{\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g), ...all(/<#list\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\b/g)];
+    const variables = once(vars.filter(v => !locals.has(v.text.split('.')[0]))).sort((a, b) => a.line - b.line);
+    const includes = once(velocity
+      ? all(/#(?:parse|include)\s*\(\s*["']([^"']+)["']/g)
+      : all(/<#(?:include|import)\s+["']([^"']+)["']/g));
+    const macros = once(velocity ? all(/#macro\s*\(\s*(\w+)/g) : all(/<#macro\s+(\w+)/g));
+    return { kind: velocity ? 'Velocity' : 'FreeMarker', variables, includes, macros };
+  }
+
+  const api = { mask, javaClass, constantsOf, mapperXml, annotatedSql, httpCalls, configOf, sqlTables, simpleType, templateOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZLayers = api;
 })();

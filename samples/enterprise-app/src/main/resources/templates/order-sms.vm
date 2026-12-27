@@ -1,0 +1,6 @@
+## Demo template for EnterpriseZline; not real content.
+#parse("sms-header.vm")
+Hi $customer.name, order $!{order.id} is on its way.
+#foreach($line in $order.lines)
+- $line.sku
+#end

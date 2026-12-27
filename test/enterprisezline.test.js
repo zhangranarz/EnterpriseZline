@@ -2365,6 +2365,13 @@ test('layers: constants, mapper XML, outbound calls and configuration of the dem
   assert.equal(xml.namespace, 'com.example.app.dao.OrderDao');
   assert.deepEqual(xml.statements.map(s => `${s.kind} ${s.id}@${s.line} ${s.tables}`), ['insert insertOrder@5 ORDERS', 'select findWithLines@8 ORDERS,ORDER_LINES']);
   assert.equal(Layers.mapperXml('<beans/>'), null);
+  // Templates: the values filled in (not loop, assign or macro names), what they pull in, their macros; comments left out.
+  const ftl = Layers.templateOf(sample('enterprise-app/src/main/resources/templates/order-mail.ftl'), 'order-mail.ftl');
+  assert.deepEqual([ftl.kind, ftl.variables.map(v => `${v.text}@${v.line}`), ftl.includes.map(v => v.text), ftl.macros.map(v => v.text)],
+    ['FreeMarker', ['customer.name@3', 'order.id@4', 'order.lines@5'], ['mail-header.ftl'], ['total']]);
+  const vm = Layers.templateOf(sample('enterprise-app/src/main/resources/templates/order-sms.vm'), 'order-sms.vm');
+  assert.deepEqual([vm.kind, vm.variables.map(v => v.text), vm.includes.map(v => v.text)], ['Velocity', ['customer.name', 'order.id', 'order.lines'], ['sms-header.vm']]);
+  assert.deepEqual(Layers.templateOf('#macro(row $a)$a $b#end ## $c', 'x.vm').variables.map(v => v.text), ['b']);
   assert.deepEqual(Layers.annotatedSql(Layers.javaClass(app(J + 'dao/OrderDao.java'))).map(s => `${s.id} ${s.tables}`), ['findById ORDERS']);
   const pay = app(J + 'integration/PaymentClient.java');
   const h = Layers.httpCalls(pay);

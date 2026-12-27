@@ -127,7 +127,7 @@ A name says what a file is meant to be, not what its code does: a badly named cl
 
 The results are in sub-tabs under the button: **Folders** (the tree above), **Endpoints** and **Components**, each with its count (for Endpoints and Components, the counts of their sub-sub-tabs added up) (`…` while it is still reading). One shows at a time; click one, or use the arrow keys. The last one chosen is remembered in the browser and stays chosen when you pull again.
 
-**Endpoints** has the lists of how a request comes in: **API File** (opens by default; the choice is remembered), **Controller**, **Endpoint**, **Router**, **Validator** and **Model**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Web**, **Messaging & Jobs**, **Support** and **Util**. Endpoint to Model and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
+**Endpoints** has the lists of how a request comes in: **API File** (opens by default; the choice is remembered), **Controller**, **Endpoint**, **Router**, **Validator** and **Model**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Web**, **Messaging & Jobs**, **Support**, **Templates** and **Util**. Endpoint to Model and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
 
 Reading many files takes time (about a minute per 1,500, depending on Bitbucket): each list shows how far it is and about how long it still takes, and its **Map …** button is a **Stop** button meanwhile; what was read until then is kept, and the note says the list is not complete. A file is read once per scan, so mapping again with other folder names, or after Stop, only reads the new ones. When Bitbucket asks to slow down (HTTP 429), the tool waits and goes on. A list too big for the browser's storage works in the Enterprise Trace tab until the page is reloaded; the note says so.
 
@@ -155,6 +155,7 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Components › Web | `filter(s), interceptor(s), aspect(s), handler(s), exception(s)` | as Processing |
 | Components › Messaging & Jobs | `listener(s), event(s), job(s), consumer(s), producer(s)` | as Processing |
 | Components › Support | `support` | as Processing |
+| Components › Templates | `templates, template` (`.ftl` and `.vm`) | Template, Kind (FreeMarker or Velocity), Variables (the values it fills in: `${customer.name}`, `$order.id`; not its own `<#list … as x>`, `#foreach`, `<#assign>`, `#set` or macro parameter names), Includes (`<#include>`, `<#import>`, `#parse`, `#include`), Macros (`<#macro>`, `#macro`), each linked to its line; comments left out |
 
 **How a file gets into a list** (the same rule for every list of Endpoints and Components): a list has (1) **every file of its natures**, wherever it is, also one that another list shows, and (2) the files in its folder box, **less those whose nature another list takes** (and this list is not meant for). So a well-named file is always in its list, and Check only flags one that you leave out by changing a folder box. The note of a list says how many came in by nature (*1 file in other folders, by its nature (DAO)*) and how many of its folders were left out (*1 file in these folders left out: its nature belongs to another list*: `integration/PaySendCommand.java` is in Processing, not in Integration). The folder boxes bring in the files with no nature of a list (`service/OrderTool.java` in Service).
 
@@ -175,7 +176,8 @@ Reading many files takes time (about a minute per 1,500, depending on Bitbucket)
 | Constants | Constants, Constant | Constants[NA] |
 | Web | Filter, Interceptor, Aspect, Handler, Exception | |
 | Messaging & Jobs | Listener, Producer, Consumer, Event, Job | |
-| Support | Factory, Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup, Template | |
+| Support | Factory, Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup, Template (the `.java` classes) | |
+| Templates | Template (the `.ftl` and `.vm` files) | |
 | Util | Utils, Publisher, Helper | |
 
 The class reader is a heuristic, not a Java compiler: it skips comments and the text of strings, then finds the class, its fields, methods and constructors by their braces and semicolons. Code it can't follow is counted in the list's note. In **Folders**, the Check filter also knows these lists: a `*Service.java` outside the Service folders (and not in a processing or integration folder), a `*Dao.java` outside the DAO folders, a `*Client.java` outside the Integration folders, or a `*Config.java` outside the Config folders is a file to check. **Export…** adds a sheet per list.
