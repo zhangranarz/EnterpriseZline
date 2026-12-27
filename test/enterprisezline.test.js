@@ -2374,16 +2374,20 @@ test('DB Config: the parameters read from a database table, by the Java call and
 }`;
   assert.deepStrictEqual(short(D.findParams(src, 'x/A.java', rows, '', new Map([['Keys.LIMIT', 'SYSTEM.LIMIT']]))), ['call SYSTEM.LIMIT  @6 row0', 'call Unknown.KEY m @7 row0']);
   assert.deepStrictEqual(D.stringConstants('class Keys { static final String LIMIT = "L"; }'), new Map([['LIMIT', 'L'], ['Keys.LIMIT', 'L']]));
-  // A row for a country fits the files of that country and those for none; a row with no country fits all.
-  const two = [{ ...rows[0], db: 'SG_DB', country: 'SG' }, { ...rows[0], db: 'VN_DB', country: 'vn' }];
-  const at = code => D.findParams('class B { String x = ParamUtil.getParam("K"); }', 'x/B.java', two, code).map(x => two[x.row].db);
-  assert.deepStrictEqual([at(''), at('SG'), at('VN'), at('TH')], [['SG_DB', 'VN_DB'], ['SG_DB'], ['VN_DB'], []]);
+  // DB Country: a file for SG fits the SG rows, and a Regional row only when no SG row is for the same table or call;
+  // a file in no country folder fits every row.
+  const three = D.parseRows([{ ...rows[0], db: 'SG_DB', country: 'SG' }, { ...rows[0], db: 'VN_DB', country: 'vn' }, { ...rows[0], db: 'ALL_DB', country: 'Regional' }]);
+  const at = code => D.findParams('class B { String x = ParamUtil.getParam("K"); }', 'x/B.java', three, code).map(x => three[x.row].db);
+  assert.deepStrictEqual([at(''), at('SG'), at('VN'), at('TH')], [['SG_DB', 'VN_DB', 'ALL_DB'], ['SG_DB'], ['VN_DB'], ['ALL_DB']]);
+  const other = D.parseRows([{ ...rows[0], db: 'SG_DB', country: 'SG', table: 'SG_PARAMS', call: 'SgUtil.get' }, { ...rows[0], db: 'ALL_DB' }]);
+  assert.deepStrictEqual(D.findParams('class B { String x = ParamUtil.getParam("K"); }', 'x/B.java', other, 'SG').map(x => other[x.row].db), ['ALL_DB']);
+  assert.deepStrictEqual(['', ' regional ', 'all', 'sg', 'Vn'].map(D.countryOf), ['Regional', 'Regional', 'Regional', 'SG', 'VN']);
   // MyBatis XML: the table in a statement, the key by a parameter.
   assert.deepStrictEqual(short(D.findParams('<!-- FROM APP_PARAMS -->\n<select id="p">select PARAM_VALUE from app_params where param_code = #{code}</select>', 'm.xml', rows)), ['sql PARAM_CODE = #{code}  @2 row0']);
   // The saved rows: cleaned; none saved -> the demo row; all removed -> none.
   assert.deepStrictEqual(D.parseRows(''), rows);
   assert.deepStrictEqual(D.parseRows('[]'), []);
-  assert.deepStrictEqual(D.parseRows([{ db: ' X ', table: 'T', extra: 1 }]), [{ db: 'X', country: '', table: 'T', column: '', value: '', call: '' }]);
+  assert.deepStrictEqual(D.parseRows([{ db: ' X ', table: 'T', extra: 1 }]), [{ db: 'X', country: 'Regional', table: 'T', column: '', value: '', call: '' }]);
   assert.deepStrictEqual([D.callOf('ParamUtil.getParam'), D.callOf('getParam()'), D.callOf('a b')], [{ cls: 'ParamUtil', method: 'getParam' }, { cls: '', method: 'getParam' }, null]);
 });
 

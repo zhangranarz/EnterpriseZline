@@ -1,6 +1,7 @@
 // Repository › DB Config: the parameters a repository reads from a database table, e.g.
 //   MAX_COUNT = ParamUtil.getParam("SYSTEM.MAX_COUNT")  ->  SELECT PARAM_VALUE FROM APP_PARAMS WHERE PARAM_CODE = 'SYSTEM.MAX_COUNT'
-// The tables are rows the user adds and removes (DB Name, Country, DB Table, Reference column, Value column, Java call).
+// The tables are rows the user adds and removes (DB Name, DB Country, DB Table, Reference column, Value column, Java call);
+// DB Country is a country code (SG, VN, …) or Regional (for all countries).
 // Pure functions, shared by the browser page and the Node tests.
 //   parseRows(json)                  the saved rows, cleaned: [{ db, country, table, column, value, call }]
 //   stringConstants(src)             the String constants of a Java file: Map NAME and Class.NAME -> value
@@ -12,14 +13,17 @@
   const Layers = typeof module === 'object' && module.exports ? require('./layers') : window.EnterpriseZLayers;
 
   // Invented, for the demo repository; the user's own rows replace them (kept in the browser only).
-  const DEFAULT_ROWS = [{ db: 'DEMO_DB', country: '', table: 'APP_PARAMS', column: 'PARAM_CODE', value: 'PARAM_VALUE', call: 'ParamUtil.getParam' }];
+  const DEFAULT_ROWS = [{ db: 'DEMO_DB', country: 'Regional', table: 'APP_PARAMS', column: 'PARAM_CODE', value: 'PARAM_VALUE', call: 'ParamUtil.getParam' }];
   const FIELDS = ['db', 'country', 'table', 'column', 'value', 'call'];
+  const REGIONAL = 'Regional';
+  // 'sg' -> 'SG'; '', 'regional', 'all' -> 'Regional'.
+  const countryOf = c => { const v = String(c == null ? '' : c).trim(); return !v || /^(regional|all)$/i.test(v) ? REGIONAL : v.toUpperCase(); };
 
   function parseRows(json) {
     let rows = json;
     if (typeof json === 'string') { try { rows = JSON.parse(json); } catch { rows = null; } }
     if (!Array.isArray(rows)) return DEFAULT_ROWS.map(r => ({ ...r }));
-    return rows.filter(r => r && typeof r === 'object').map(r => Object.fromEntries(FIELDS.map(f => [f, String(r[f] == null ? '' : r[f]).trim()])));
+    return rows.filter(r => r && typeof r === 'object').map(r => Object.fromEntries(FIELDS.map(f => [f, f === 'country' ? countryOf(r[f]) : String(r[f] == null ? '' : r[f]).trim()])));
   }
 
   const lineOf = (text, at) => { let n = 1; for (let i = 0; i < at && i < text.length; i++) if (text.charCodeAt(i) === 10) n++; return n; };
@@ -45,14 +49,21 @@
     return out;
   }
 
-  // The rows that fit a file of country code ('' when the file is for none): a row with no country fits every file,
-  // and a file with no country fits every row.
-  const fits = (row, code) => !row.country || !code || row.country.toUpperCase() === String(code).toUpperCase();
+  // The rows that fit a file of country code ('' when the file is in no country folder): a file with no country fits every
+  // row (regional code reads each country's database); a file for SG fits the SG rows, and a Regional row only when no SG
+  // row is for the same table or Java call.
+  const sameTarget = (a, b) => (a.table && b.table && a.table.toUpperCase() === b.table.toUpperCase()) || (callOf(a.call) && callOf(b.call) && callOf(a.call).method === callOf(b.call).method);
+  function fits(row, code, rows) {
+    if (!code) return true;
+    const c = countryOf(row.country), own = String(code).toUpperCase();
+    if (c === own) return true;
+    return c === REGIONAL && !rows.some(o => countryOf(o.country) === own && sameTarget(o, row));
+  }
 
   function findParams(src, file, rows, code = '', consts = new Map()) {
     const text = String(src || '');
     const out = [];
-    const list = (rows || []).map((row, i) => ({ row, i })).filter(x => fits(x.row, code));
+    const list = (rows || []).map((row, i) => ({ row, i })).filter(x => fits(x.row, code, rows || []));
     if (!list.length || !text) return out;
     const java = /\.java$/i.test(file || '');
     const masked = java ? Layers.mask(text) : text.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
@@ -116,7 +127,7 @@
     return out;
   }
 
-  const api = { DEFAULT_ROWS, FIELDS, parseRows, callOf, stringConstants, findParams };
+  const api = { DEFAULT_ROWS, FIELDS, REGIONAL, countryOf, parseRows, callOf, stringConstants, findParams };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else window.EnterpriseZDbConfig = api;
 })();

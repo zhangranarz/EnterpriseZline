@@ -2109,13 +2109,18 @@ function layerList(def) {
 // The tables are rows the user adds and removes, kept in this browser (dbTables); no database is connected.
 // The Java and XML files are read when the tab is opened (once per scan) or with Find parameters.
 const DbConfig = window.EnterpriseZDbConfig;
-const DBC_COLS = [['db', 'DB Name', 'APP_DB'], ['country', 'DB Country', 'all'], ['table', 'DB Table', 'APP_PARAMS'], ['column', 'Reference column', 'PARAM_CODE'], ['value', 'Value column', 'PARAM_VALUE'], ['call', 'Java call', 'ParamUtil.getParam']];
+const DBC_COLS = [['db', 'DB Name', 'APP_DB'], ['country', 'DB Country', ''], ['table', 'DB Table', 'APP_PARAMS'], ['column', 'Reference column', 'PARAM_CODE'], ['value', 'Value column', 'PARAM_VALUE'], ['call', 'Java call', 'ParamUtil.getParam']];
 const dbConfig = (() => {
   const self = { rows: [], scan: null, tables: DbConfig.parseRows(store.get('dbTables') || null), open, clear, map };
   const note = (text, bad = false) => { $('dbc-note').textContent = text; $('dbc-note').className = 'note' + (bad ? ' error' : ''); $('dbc-note').hidden = !text; };
   const save = () => store.set('dbTables', JSON.stringify(self.tables));
   function drawTables() {
-    $('dbc-tables').querySelector('tbody').innerHTML = self.tables.map((t, i) => `<tr>${DBC_COLS.map(([f, label, hint]) =>
+    // DB Country: the codes of Settings › Countries, and Regional (for all countries); a saved code no longer there stays a choice.
+    const codes = countryCodes();
+    const choices = t => [...new Set([...codes.keys(), ...(t.country && t.country !== DbConfig.REGIONAL ? [t.country] : []), DbConfig.REGIONAL])];
+    const country = (t, i) => `<select data-i="${i}" data-f="country" aria-label="DB Country, row ${i + 1}">${choices(t).map(c =>
+      `<option value="${esc(c)}"${c === t.country ? ' selected' : ''} title="${esc(c === DbConfig.REGIONAL ? 'For all countries' : codes.get(c) || c)}">${esc(c)}</option>`).join('')}</select>`;
+    $('dbc-tables').querySelector('tbody').innerHTML = self.tables.map((t, i) => `<tr>${DBC_COLS.map(([f, label, hint]) => f === 'country' ? `<td>${country(t, i)}</td>` :
       `<td><input data-i="${i}" data-f="${f}" value="${esc(t[f])}" placeholder="${esc(hint)}" aria-label="${esc(label)}, row ${i + 1}" autocomplete="off" spellcheck="false"></td>`).join('')}` +
       `<td><button type="button" data-del="${i}" title="Remove this row" aria-label="Remove row ${i + 1}">Remove</button></td></tr>`).join('') ||
       `<tr><td colspan="${DBC_COLS.length + 1}" class="none">No table: + Add row.</td></tr>`;
@@ -2136,7 +2141,7 @@ const dbConfig = (() => {
     changed();
   });
   $('dbc-add').addEventListener('click', () => {
-    self.tables.push(Object.fromEntries(DbConfig.FIELDS.map(f => [f, ''])));
+    self.tables.push(Object.fromEntries(DbConfig.FIELDS.map(f => [f, f === 'country' ? DbConfig.REGIONAL : ''])));
     drawTables();
     save();
     $('dbc-tables').querySelector(`[data-i="${self.tables.length - 1}"]`).focus();
@@ -2154,11 +2159,11 @@ const dbConfig = (() => {
     $('dbc-state').textContent = '';
     note('');
   }
-  function open() { if (repoScan && self.scan !== repoScan && !reading.get('dbc-go')) map(); }
-  const shown = r => r.t.country || r.code || '';
+  function open() { drawTables(); if (repoScan && self.scan !== repoScan && !reading.get('dbc-go')) map(); }
+  const shown = r => r.t.country;
   const cells = r => [
     r.key ? `<code>${esc(r.key)}</code>` : r.expr ? `<code>${esc(r.expr)}</code> <span class="none">${r.kind === 'sql' ? '(by a parameter)' : '(not a text)'}</span>` : noValue('The SQL names the table, but not the reference column'),
-    shown(r) ? esc(shown(r)) : noValue('No country: the table is for all, and the file is in no country folder'),
+    r.t.country === DbConfig.REGIONAL ? `<span title="For all countries${r.code ? `; the file is for ${esc(r.code)}` : ''}">Regional</span>` : esc(r.t.country),
     esc(r.t.db) || noValue('No DB Name'), esc(r.t.table) || noValue('No DB Table'), esc(r.t.column) || noValue('No reference column'), esc(r.t.value) || noValue('No value column'),
     r.usedAs ? `<code>${esc(r.usedAs)}</code>` : noValue('Not put in a field or variable'),
     r.kind === 'sql' ? `SQL${r.expr ? ` <code>${esc(r.expr)}</code>` : ''}` : `<code>${esc(r.by)}</code>`,
