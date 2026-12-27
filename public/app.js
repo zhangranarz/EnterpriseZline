@@ -1330,7 +1330,9 @@ const quoteNames = text => folderNames(text).map(n => `"${n}"`).join(' or ');
 // columns: [{ copy: [[title, text of a row], …] (one or more columns in Copy), html: of a row }, …], between the method
 // and the file.
 // read(file, text, mapper): the methods of a file, from its text or with a mapper (shared/mappings.js).
-function methodList(prefix, folders, columns, read) {
+// order: the on-screen columns, by key: 'method', 'country', 'file', 'path' and the key of each of `columns` that has html (by
+// default in their order after Country); Copy keeps its own order.
+function methodList(prefix, folders, columns, read, order = null) {
   const el = id => $(`${prefix}-${id}`);
   const key = `${prefix}Folder`;
   const folderOf = r => plainPath(r.file).split('/').slice(0, -1).join('/');
@@ -1343,14 +1345,17 @@ function methodList(prefix, folders, columns, read) {
     if (!repoScan || !rows.length) return;
     const scan = repoScan;
     const mark = Loc.isCloud(scan.cfg) ? '#lines-' : '#';
+    const shown = columns.filter(c => c.html);
+    const cells = {
+      method: r => `<td title="${esc(`${r.type}.${r.name}(${r.types.join(', ')})`)}"><b>${esc(r.name)}</b>${levelTag(scan, r)}</td>`,
+      country: r => `<td>${folderTag(plainPath(r.file)) || regionalTag('No country in the file path')}</td>`,
+      ...Object.fromEntries(shown.map((c, i) => [c.key || `col${i}`, r => `<td>${c.html(r)}</td>`])),
+      file: r => `<td><a href="${esc(browseUrlOf(scan, r.file))}${mark}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(nameOf(r))}:${r.line}</a></td>`,
+      path: r => `<td><code class="file-path">${esc(folderOf(r)) || '/'}</code></td>`,
+    };
+    const keys = order || ['method', 'country', ...shown.map((c, i) => c.key || `col${i}`), 'file', 'path'];
     el('table').querySelector('tbody').innerHTML = rows.map(r => `
-    <tr${r.overridden ? ' class="overridden"' : ''}>
-      <td title="${esc(`${r.type}.${r.name}(${r.types.join(', ')})`)}"><b>${esc(r.name)}</b>${levelTag(scan, r)}</td>
-      <td>${folderTag(plainPath(r.file)) || regionalTag('No country in the file path')}</td>
-      ${columns.filter(c => c.html).map(c => `<td>${c.html(r)}</td>`).join('')}
-      <td><a href="${esc(browseUrlOf(scan, r.file))}${mark}${r.line}" target="_blank" rel="noopener" title="${esc(plainPath(r.file))}">${esc(nameOf(r))}:${r.line}</a></td>
-      <td><code class="file-path">${esc(folderOf(r)) || '/'}</code></td>
-    </tr>`).join('');
+    <tr${r.overridden ? ' class="overridden"' : ''}>${keys.map(k => cells[k](r)).join('')}</tr>`).join('');
   }
   async function map() {
     if (!repoScan) return;
@@ -1446,25 +1451,31 @@ const controllerFileList = methodList('cf', 'api/*ApiController.java', [
     html: null,  // on screen, in the Command column (Copy and Export keep these columns)
   },
   {
+    key: 'request',
     copy: [['RequestMapping', requestMappingOf]],
     html: r => (r.requestMapping ? `<code>${esc(requestMappingOf(r))}</code>` +
       (r.requestMapping.from ? ` <span class="rf-tag" title="The @RequestMapping is written on ${esc(r.requestMapping.from)}">from ${esc(r.requestMapping.from)}</span>` : '') : noValue('No @RequestMapping on the class')),
   },
   {
+    key: 'post',
     copy: [['PostMapping', postMappingOf]],
     html: r => (r.mapping ? `<code title="Whole path: ${esc(r.mapping.full.join(', '))}">${esc(postMappingOf(r))}</code>` +
       (r.mapping.from ? ` <span class="rf-tag" title="The mapping is written on ${esc(r.mapping.from)}">from ${esc(r.mapping.from)}</span>` : '') : noValue('No mapping')),
   },
   {
+    key: 'command',
     copy: [['Command', r => (r.command ? r.command.files.map(plainPath).join(', ') : '')], ['Command found by', r => (r.command ? COMMAND_BY[r.command.files.length ? r.command.by : 'none'] : '')]],
     html: r => commandCell(r),
   },
   {
+    key: 'validator',
     copy: [['Validator', r => (r.validator ? r.validator.name : '')], ['Validator file', r => (r.validator ? r.validator.files.map(plainPath).join(', ') : '')],
       ['Validator found by', r => (r.validator ? COMMAND_BY[r.validator.files.length ? r.validator.by : 'none'] : '')]],
     html: r => validatorCell(r),
   },
-], (file, text, mapper) => mapper.controllerMethods(file));
+], (file, text, mapper) => mapper.controllerMethods(file),
+// On screen: the file first, then where it is mapped, the method, and what its handler leads to.
+['file', 'country', 'request', 'post', 'method', 'command', 'validator', 'path']);
 
 // ---- The Command a Controller method's handler names: @CommandHandler(command = "orders.submit") ----
 // The bean of that name first (@Component("orders.submit"), also @Service, @Named, …; a class without a name
