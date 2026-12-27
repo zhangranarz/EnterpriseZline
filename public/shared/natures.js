@@ -298,7 +298,10 @@ function alsoOf(path, rules, name, span) {
 function natureOf(path, rules) {
   const found = natureOnly(path, rules);
   if (!found) return found;
-  return { name: found.name, pattern: found.pattern, also: alsoOf(path, rules, found.name, found.span) };
+  // also: the other words in the name, then the other folders above the file that have a rule (vo/constants/X.java:
+  // Constants, also Data), nearest first.
+  const also = [...alsoOf(path, rules, found.name, found.span), ...(found.outer || [])];
+  return { name: found.name, pattern: found.pattern, also: [...new Set(also)] };
 }
 function natureOnly(path, rules) {
   const fit = r => {
@@ -321,10 +324,12 @@ function natureOnly(path, rules) {
       return { name: best.r.name, pattern: best.p.text, span: best.span };
     }
     let win = { r: rules[i], ...first };
+    const fits = [win];  // every folder rule of this group that fits: the outer ones are a hint (also)
     if (isFolderRule(rules[i])) {
       let j = i + 1;
       for (; j < rules.length && isFolderRule(rules[j]); j++) {
         const f = fit(rules[j]);
+        if (f) fits.push({ r: rules[j], ...f });
         if (f && f.d > win.d) win = { r: rules[j], ...f };
       }
       const parent = String(path).split('/').length - 2;  // the index of the file's own folder
@@ -335,7 +340,9 @@ function natureOnly(path, rules) {
         }
       }
     }
-    return { name: nameOf(win.r, path), pattern: win.p.text, span: win.p.ending ? win.p.ending.span(path) : null };
+    const name = nameOf(win.r, path);
+    const outer = fits.filter(x => x !== win).sort((a, b) => b.d - a.d).map(x => nameOf(x.r, path)).filter(n => n && n !== name);
+    return { name, pattern: win.p.text, span: win.p.ending ? win.p.ending.span(path) : null, outer };
   }
   return null;
 }

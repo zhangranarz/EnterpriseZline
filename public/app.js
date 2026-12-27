@@ -2226,7 +2226,7 @@ function drawRepoTree() {
       const href = link(f.path);
       const n = natureOfFile(scan, f.path);
       const tag = n ? ` <span class="nature" title="${esc(`By the rule ${n.name}=${n.pattern} (Settings › File natures)`)}">${esc(n.name)}</span>` +
-        ((n.also || []).length ? ` <span class="nature-also" title="${esc(`Its name also has a word of ${n.also.join(', ')}: the word that ends last in the name decides (${n.name})`)}">also: ${esc(n.also.join(', '))}</span>` : '') : '';
+        ((n.also || []).length ? ` <span class="nature-also" title="${esc(`Its name or a folder above it also fits ${n.also.join(', ')}: the word that ends last in the name, or the nearest folder, decides (${n.name})`)}">also: ${esc(n.also.join(', '))}</span>` : '') : '';
       // The lists that pick it; a file that its name says is for a list it is not in: what to add to that list's box.
       const lists = listsOfFile(scan, f.path).map(l => `<span class="in-list" title="${esc(`Picked by Repository › ${l.label} (its folder box)`)}">${esc(l.label)} list</span>`).join('');
       const meant = missedBy(scan, f.path);

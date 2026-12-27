@@ -1264,6 +1264,12 @@ test('File natures: several words in a name: the word that ends last decides, th
   assert.deepStrictEqual(of('x/PaymentMapperRepo.java'), ['Repo', 'Mapper']);
   assert.deepStrictEqual(of('x/OrderServiceImpl.java'), ['ServiceImpl', '']);
   assert.deepStrictEqual(of('x/PaymentController.java'), ['Controller', '']);
+  // Folders: the nearest decides, the outer ones with a rule are the hint (Data too), nearest first.
+  assert.deepStrictEqual(of('x/vo/constants/billment/X.java'), ['Constants', 'Data']);
+  assert.deepStrictEqual(of('x/constants/vo/billment/X.java'), ['Data', 'Constants']);
+  assert.deepStrictEqual(of('x/api/vo/dao/X.java'), ['DAO', 'Data, Api']);
+  assert.deepStrictEqual(of('x/vo/X.java'), ['Data', '']);
+  assert.deepStrictEqual(of('x/vo/model/X.java'), ['Data', '']);  // the same nature: no hint
   // Data words are no hint (they say what the class works on).
   assert.deepStrictEqual(of('x/RequestDAO.java'), ['DAO', '']);
   assert.deepStrictEqual(of('x/PaymentRequestValidatorHelper.java'), ['Validator', '']);
