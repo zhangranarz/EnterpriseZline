@@ -55,6 +55,8 @@ const DEFAULT = [
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
+  '# A .java file ending in Helper under a folder mapper (any depth): Mapper[Helper]',
+  'Mapper[Helper]=mapper/**/*Helper.java',
   '# Any other .java file under a folder vo, model (also its subfolders) or entity/entities (any depth): Data',
   'Data=vo/**/*.java',
   'Data=model/**/*.java',
@@ -92,8 +94,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = 'd0a3e333';
+const DEFAULT_HASH = '0d901005';
 const OLD_DEFAULTS = new Set([
+  'd0a3e333',
   '0c108bf3',
   '5a595c6a',
   '5fa91df2',
