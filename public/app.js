@@ -1858,8 +1858,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'],
-    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command and Processor file (a name ending in Command or Processor) in any other folder that no other list\'s folders pick',
+    key: 'processing', label: 'Processing', group: 'components', folders: 'processing', byNature: ['Command', 'Processor'], byNatureAll: ['Command'],
+    about: 'The classes that run a step of the business flow: their methods and what they use. Also every Command file (a name ending in Command) in any folder, also one that another list shows, and every Processor file (a name ending in Processor) in any other folder that no other list\'s folders pick',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
@@ -1940,7 +1940,7 @@ const LAYERS = [
     count: rows => `${rows.filter(r => r.constant).length} constants`,
   },
   {
-    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'], byNatureAll: true,
+    key: 'model', label: 'Model', group: 'endpoints', folders: 'model, vo, dto', othersFirst: true, byNature: ['Data'], byNatureAll: ['Data'],
     about: 'The classes the API takes and returns (model, vo, dto: Request, RequestBody, Info, VO, …): their fields. Also every Data file (a name ending in Details, Dto, Request, Response, Info, VO, Entity, …) in any folder, also one that another list shows (an entity of Domain). Other files that another list\'s folders pick are left out',
     head: ['Class', 'Type', 'Fields', 'Java file', 'File path'],
     read: info => [classRow(info, { fields: info.fields.filter(f => !f.static).map(f => `${f.name}: ${f.type}`), constants: info.constants.map(c => c.name) })],
@@ -1973,16 +1973,17 @@ function layerList(def) {
     const byNature = def.byNature || [];
     let taken = null;  // the files that the other lists' folders pick
     const takenByOthers = () => taken || (taken = new Set(layerLists.filter(l => l !== self).flatMap(l => Loc.filesInFolders(scan.files, folderNames($(l.prefix + '-folder').value.trim() || l.def.folders), l.def.ext || '.java'))));
-    const isNamed = p => byNature.includes((natureOfFile(scan, p) || {}).name);
-    // byNatureAll (Model): every file of these natures, also one that another list's folders pick
-    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && isNamed(p) && (def.byNatureAll || !takenByOthers().has(p))) : [];
+    const natureName = p => (natureOfFile(scan, p) || {}).name;
+    // byNatureAll (Data for Model, Command for Processing): every file of these natures, also one that another list's folders pick
+    const inAll = p => (def.byNatureAll || []).includes(natureName(p));
+    const named = byNature.length ? scan.files.filter(p => !seen.has(p) && [].concat(ext).some(x => p.toLowerCase().endsWith(x)) && byNature.includes(natureName(p)) && (inAll(p) || !takenByOthers().has(p))) : [];
     const everything = [...inFolders, ...named];
     const isTest = Loc.isTestFile(scan.folder + '/');
     let files = isTest ? everything : everything.filter(p => !Loc.isTestFile(p));
     const tests = everything.length - files.length;
     let others = 0;
     if (def.othersFirst) {
-      const kept = files.filter(p => !takenByOthers().has(p) || (def.byNatureAll && isNamed(p)));
+      const kept = files.filter(p => !takenByOthers().has(p) || inAll(p));
       others = files.length - kept.length;
       files = kept;
     }
