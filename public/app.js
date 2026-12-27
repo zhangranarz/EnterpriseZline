@@ -1765,7 +1765,7 @@ function componentList(prefix, folders, oldFolders = '') {
 }
 const utilList = componentList('um', 'util, utils');
 
-// Under Util: the folders with …Processor.java and …Util(s).java files that are not in the list, known
+// Under Util: the folders with …Processor.java and …Util(s).java, …Utility.java or …Utilities.java files that are not in the list, known
 // from the file names alone. A click adds the folder to Util and reads it.
 const MAX_SUGGESTED = 10;
 function suggestFolders() {

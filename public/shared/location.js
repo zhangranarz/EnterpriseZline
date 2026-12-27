@@ -221,11 +221,11 @@
     return [...new Set(entries.flatMap(e => files.filter(folderTest(e))))];
   }
 
-  // Folders with files named …Processor.java, …Util.java or …Utils.java that none of the entries cover:
+  // Folders with files named …Processor.java, …Util.java, …Utils.java, …Utility.java or …Utilities.java that none of the entries cover:
   // [{ name, count, kinds, entry }], kinds being the file name patterns found there ("*Util.java"),
   // most files first. A version or "impl" folder counts for the one above it (remittance/v2 -> remittance).
   // entry: what to add to the box: the folder, or only its files of these kinds when it holds mostly others.
-  const HELPER_FILE = /(Processor|Utils?)\.java$/;
+  const HELPER_FILE = /(Processor|Utils?|Utility|Utilities)\.java$/;
   function helperFolders(paths, entries) {
     const tests = entries.map(folderTest);
     const found = new Map();

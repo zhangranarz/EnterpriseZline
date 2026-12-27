@@ -34,6 +34,7 @@ const DEFAULT = [
   'Service=*Service.java',
   'Utils=*Utils.java',
   'Utils=*Util.java',
+  'Utils=*Utility.java, *Utilities.java',
   'Publisher=*Publisher.java',
   'Generator=*Generator.java',
   'Processor=*Processor.java',
@@ -92,6 +93,7 @@ const DEFAULT = [
   'Service=*Service*.java',
   'Utils=*Utils*.java',
   'Utils=*Util*.java',
+  'Utils=*Utility*.java, *Utilities*.java',
   'Publisher=*Publisher*.java',
   'Generator=*Generator*.java',
   'Processor=*Processor*.java',
@@ -192,8 +194,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '0dde8f70';
+const DEFAULT_HASH = '842e79f0';
 const OLD_DEFAULTS = new Set([
+  '0dde8f70',
   '88771c6f',
   '5f967a99',
   '2dc9d7c7',
