@@ -117,10 +117,12 @@
           </div>
         </div>
         <!-- Processing: the class whose @Component is the API path as a bean name (Repository › Endpoints › Processing), its execute() -->
+        <!-- A sub-sub-tab per class: the bean name's and its variants' (orders.submit, orders.submit.SGV1, …), made by app.js -->
         <div class="ec-sub" id="ec-processing" data-ec="processing" role="tabpanel">
-          <div class="ec-subsub" id="ec-processing-processing" data-ecsub="processing">
-            <div class="ec-slot" id="slot-processing"></div>
-            <p class="note ec-empty" id="processing-empty">No Processing class was looked up.</p>
+          <div id="processing-tabs" class="subtabs subsubtabs" role="tablist" aria-label="Processing classes" hidden></div>
+          <p id="processing-more" class="note" hidden></p>
+          <div id="processing-panels">
+            <div class="ec-subsub" id="ec-processing-none" data-ecsub="none" role="tabpanel"><p class="note ec-empty" id="processing-empty">No Processing class was looked up.</p></div>
           </div>
         </div>
       </section>

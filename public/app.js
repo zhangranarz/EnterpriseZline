@@ -2740,8 +2740,11 @@ function beanNamesOf(path) {
   const min = Math.min(2, segs.length);
   return Array.from({ length: Math.max(0, segs.length - min + 1) }, (_, i) => segs.slice(i).join('.'));
 }
-// The Processing list's class for an API path: { row, bean }, { several, bean } or { html } (why none). where: { project, repo }.
-// The repository's own rows before its bases'; then the files for the API's country, then the regional ones; then the nearest repository.
+// The Processing list's classes for an API path: { rows, bean } or { html } (why none). where: { project, repo }. rows: the class whose
+// @Component is the bean name and those of its variants, the name and a dot in front (orders.submit.SGV1, orders.submit.SGV1.2): the
+// exact one first, then by name. The repository's own rows before its bases'; a name in several files: those for the API's country,
+// then the regional ones, then the nearest repository (all of them when still several).
+const MAX_PROCESSING = 12;
 function processingFor(path, where) {
   if (!path) return { html: `No API path: type one (e.g. <code>/orders/submit</code>), or an API method the Controller list maps to one.` };
   const list = methodRows('pr', familyFor(where));
@@ -2750,15 +2753,22 @@ function processingFor(path, where) {
   const code = apiCode();
   const rank = r => Country.folderRank(plainPath(r.file), code, codes);
   const names = beanNamesOf(path);
+  const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
   for (const bean of names) {
     for (const rows of [list.mine, list.others]) {
-      let hits = [...new Map(rows.filter(r => r.component && r.component.name === bean).map(r => [`${r.project}/${r.repo}/${r.file}`, r])).values()];
-      if (!hits.length) continue;
-      const low = Math.min(...hits.map(rank));
-      hits = hits.filter(r => rank(r) === low);
-      const level = Math.min(...hits.map(r => r.level || 0));
-      hits = hits.filter(r => (r.level || 0) === level);
-      return hits.length === 1 ? { row: hits[0], bean } : { several: hits, bean };
+      const fits = rows.filter(r => r.component && (r.component.name === bean || r.component.name.startsWith(bean + '.')));
+      if (!fits.length) continue;
+      const groups = new Map();
+      for (const r of fits) groups.set(r.component.name, [...(groups.get(r.component.name) || []), r]);
+      const out = [];
+      for (const name of [...groups.keys()].sort((a, b) => (a === bean ? -1 : b === bean ? 1 : byText(a, b)))) {
+        let hits = [...new Map(groups.get(name).map(r => [`${r.project}/${r.repo}/${r.file}`, r])).values()];
+        const low = Math.min(...hits.map(rank));
+        hits = hits.filter(r => rank(r) === low);
+        const level = Math.min(...hits.map(r => r.level || 0));
+        out.push(...hits.filter(r => (r.level || 0) === level));
+      }
+      return { rows: out.slice(0, MAX_PROCESSING), more: Math.max(0, out.length - MAX_PROCESSING), bean };
     }
   }
   return { html: `No class in Repository › Processing has @Component(${names.map(b => `"${esc(b)}"`).join(' or ')}), from the API path <code>${esc(Java.normaliseApi(path))}</code>.` };
@@ -2900,7 +2910,7 @@ $('form').addEventListener('submit', async e => {
   // An API path no Controller method is mapped to: still traced when the Processing list has its class (Enterprise Trace › Processing).
   const apictlBox = parts.find(p => p.key === 'apictl');
   const processingOnly = !chosen.length && !method && isApiPath(typed) && apictlBox.$('repo').value.trim()
-    && !!processingFor(Java.normaliseApi(typed), { project: apictlBox.$('project').value.trim(), repo: apictlBox.$('repo').value.trim() }).row;
+    && !!processingFor(Java.normaliseApi(typed), { project: apictlBox.$('project').value.trim(), repo: apictlBox.$('repo').value.trim() }).rows;
   if (!chosen.length && !method && !processingOnly) {
     $('result').hidden = true;  // the result of the API before no longer applies
     view = null;
@@ -3011,15 +3021,21 @@ $('form').addEventListener('submit', async e => {
       const path = isApiPath(typed) ? Java.normaliseApi(typed) : (ctlRow && (ctlRow.paths || [])[0]) || '';
       if (!where.repo) return { path, html: 'Pick the Project and Repository of the APIController box to look up the Processing class.' };
       const found = { ...processingFor(path, where), path, fromMethod: !isApiPath(typed) && !!path };
-      if (!found.row) return found;
-      const r = found.row;
-      setStatus(`Pulling the Processing class of ${path}…`);
-      const same = Object.values(handlers).find(h => h && h.loc && h.content != null && Family.sameRepo(h.loc, r) && h.loc.path === r.file);
-      const file = same ? { ...same, key: 'processing', label: 'Processing' }
-        : await pull({ key: 'processing', label: 'Processing', url: r.file }, { ...conn, project: r.project, repo: r.repo, branch: Family.sameRepo(r, where) ? box.ref() : '' });
-      if (!same) extra.push(file);
-      const methods = file.content != null ? Java.findMethods(file.content).filter(m => m.name === PROCESSING_METHOD) : [];
-      return { ...found, file, ranges: methods.map(m => [m.startLine, m.endLine]), marks: methods.map(m => m.declLine) };
+      if (!found.rows) return found;
+      setStatus(`Pulling the Processing class${found.rows.length === 1 ? '' : 'es'} of ${path}…`);
+      // A name in two files gets the file in its tab's label.
+      const count = new Map();
+      for (const r of found.rows) count.set(r.component.name, (count.get(r.component.name) || 0) + 1);
+      const items = await Promise.all(found.rows.map(async r => {
+        const same = Object.values(handlers).find(h => h && h.loc && h.content != null && Family.sameRepo(h.loc, r) && h.loc.path === r.file);
+        const file = same ? { ...same, key: 'processing', label: 'Processing' }
+          : await pull({ key: 'processing', label: 'Processing', url: r.file }, { ...conn, project: r.project, repo: r.repo, branch: Family.sameRepo(r, where) ? box.ref() : '' });
+        if (!same) extra.push(file);
+        const methods = file.content != null ? Java.findMethods(file.content).filter(m => m.name === PROCESSING_METHOD) : [];
+        const tab = r.component.name + (count.get(r.component.name) > 1 ? ` · ${r.file.split('/').pop()}` : '');
+        return { row: r, name: r.component.name, tab, file, ranges: methods.map(m => [m.startLine, m.endLine]), marks: methods.map(m => m.declLine) };
+      }));
+      return { ...found, items };
     })();
 
     const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h)), ...Object.values(validators), ...extra];
@@ -3092,7 +3108,7 @@ function render(results, method, handlers = {}, validators = {}, via = null, pro
   $('result').hidden = false;
   showEc(store.get('ecTab') || 'process');
   // Only a Processing class (an API path no Controller method is mapped to): its tab.
-  if (!flows.rows.length && processing && processing.file) showEc('processing');
+  if (!flows.rows.length && processing && processing.items) showEc('processing');
 
   const none = '<span class="none">—</span>';
   const notPulled = '<span class="none">not pulled</span>';
@@ -3151,26 +3167,49 @@ function render(results, method, handlers = {}, validators = {}, via = null, pro
   // Each code pane goes in its slot in the sub-tabs (API, Controller, Command).
   for (const slot of document.querySelectorAll('#result .ec-slot')) slot.innerHTML = '';
   for (const key of FILE_ORDER) {
-    if (key === 'processing' ? !(processing && processing.file) : !files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto)) && !(key === 'validator' && flows.rows.some(r => r.validatorAuto))) continue;
+    if (key === 'processing') continue;  // below: a tab each
+    if (!files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto)) && !(key === 'validator' && flows.rows.some(r => r.validatorAuto))) continue;
     const pane = $('pane-template').content.firstElementChild.cloneNode(true);
     pane.dataset.pane = key;
     $('slot-' + key).append(pane);
     view.panes[key] = pane;
   }
-  // Processing without a class: why (no path, no list, no such @Component, several).
-  const p = processing || {};
-  $('processing-empty').innerHTML = p.several
-    ? `${p.several.length} classes in Repository › Processing have @Component("${esc(p.bean)}") (from <code>${esc(p.path)}</code>), so none was chosen: ${p.several.slice(0, 8).map(r => `<code>${esc(r.file.split('/').pop())}</code> ${folderTag(plainPath(r.file), code)}`.trim()).join(', ')}.`
-    : p.html || 'No Processing class was looked up.';
+  drawProcessingTabs(processing, code);
   select(0);
+}
+
+// Processing: a tab and a pane for each class (the bean name's and its variants'); without one, why (no path, no list, no such @Component).
+function drawProcessingTabs(processing, code) {
+  const items = (processing && processing.items) || [];
+  const keys = items.length ? items.map((_, i) => `p${i}`) : ['none'];
+  EC_SUBS.processing = keys;
+  const tabs = $('processing-tabs');
+  tabs.hidden = items.length < 2;
+  tabs.innerHTML = items.map((it, i) => `<button type="button" class="subtab subsubtab" role="tab" data-ecsub="p${i}" aria-controls="ec-processing-p${i}" aria-selected="false" tabindex="-1" title="${esc(plainPath(it.row.file))}">${esc(it.tab)}${folderTag(plainPath(it.row.file), code) ? ' ' + folderTag(plainPath(it.row.file), code) : ''}</button>`).join('');
+  $('processing-panels').innerHTML = items.length
+    ? items.map((_, i) => `<div class="ec-subsub" id="ec-processing-p${i}" data-ecsub="p${i}" role="tabpanel"><div class="ec-slot" id="slot-processing-${i}"></div></div>`).join('')
+    : `<div class="ec-subsub" id="ec-processing-none" data-ecsub="none" role="tabpanel"><p class="note ec-empty" id="processing-empty"></p></div>`;
+  if (!items.length) $('processing-empty').innerHTML = (processing && processing.html) || 'No Processing class was looked up.';
+  items.forEach((_, i) => {
+    const pane = $('pane-template').content.firstElementChild.cloneNode(true);
+    pane.dataset.pane = `processing:${i}`;
+    $(`slot-processing-${i}`).append(pane);
+    view.panes[`processing:${i}`] = pane;
+  });
+  const note = processing && processing.more ? `<p class="note">${processing.more} more class${processing.more === 1 ? '' : 'es'} fit; only the first ${MAX_PROCESSING} are shown.</p>` : '';
+  $('processing-more').innerHTML = note;
+  $('processing-more').hidden = !note;
+  // The first class unless another one was open.
+  if (!$('ec-processing').hidden) showEc('processing', keys.includes(store.get('ecSub.processing')) ? store.get('ecSub.processing') : keys[0]);
 }
 
 // ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), APIController (API, Controller, Command).
 // The choices are remembered in this browser. ----
 
-const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command', 'validator'], processing: ['processing'] };
+// processing: a tab per class found (p0, p1, …; drawProcessingTabs), 'none' without one.
+const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command', 'validator'], processing: ['none'] };
 // Where each code pane is: [sub-tab, sub-sub-tab].
-const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'], validator: ['apictl', 'validator'], processing: ['processing', 'processing'] };
+const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'], validator: ['apictl', 'validator'] };
 
 function showEc(sub, subsub, focus = false) {
   if (!EC_SUBS[sub]) sub = 'process';
@@ -3303,7 +3342,7 @@ function mergeRanges(list) {
 // The line ranges and highlighted lines of a row in one pane.
 function rowParts(key, row) {
   // Processing: its execute() method (the same for every row: it is found by the API path).
-  if (key === 'processing') return { ranges: (view.processing && view.processing.ranges) || [], marks: (view.processing && view.processing.marks) || [] };
+  if (key.startsWith('processing:')) { const it = processingItem(key); return { ranges: (it && it.ranges) || [], marks: (it && it.marks) || [] }; }
   if (!row) return { ranges: [], marks: [] };
   // A Command named by @CommandHandler: the whole class, its declaration marked.
   if (key === 'command' && row.commandAuto) return { ranges: [], marks: [row.commandAuto.classLine] };
@@ -3322,10 +3361,12 @@ function rowParts(key, row) {
   return { ranges, marks };
 }
 
+// The class of a Processing pane (processing:<i>).
+const processingItem = key => view.processing && view.processing.items && view.processing.items[Number(key.split(':')[1])];
 // The file a pane shows for the selected row: the Command named by its @CommandHandler, if any.
 function paneFile(key) {
   const row = view.flows.rows[view.selected];
-  if (key === 'processing') return view.processing && view.processing.file;
+  if (key.startsWith('processing:')) { const it = processingItem(key); return it && it.file; }
   if (key === 'command' && row && row.commandAuto) return row.commandAuto;
   if (key === 'validator') return row && row.validatorAuto ? { ...row.validatorAuto, label: 'Validator' } : null;
   return view.files[key];
@@ -3371,8 +3412,9 @@ function drawPane(key) {
   const whole = view.whole[key] || !ranges.length;
   msg.className = 'pane-msg note';
   const pr = view.processing;
-  msg.textContent = key === 'processing' && pr
-    ? `From the API path ${pr.path}${pr.fromMethod ? ` (the mapping of ${view.method}() in the Controller list)` : ''}: the class with @Component("${pr.bean}")${ranges.length ? `, its ${PROCESSING_METHOD}() method` : `. It has no ${PROCESSING_METHOD}() method: the whole class`}.`
+  const it = key.startsWith('processing:') ? processingItem(key) : null;
+  msg.textContent = it
+    ? `From the API path ${pr.path}${pr.fromMethod ? ` (the mapping of ${view.method}() in the Controller list)` : ''}: the class with @Component("${it.name}")${it.name === pr.bean ? '' : `, a variant of ${pr.bean}`}${pr.items.length > 1 ? ` (${pr.items.indexOf(it) + 1} of ${pr.items.length}${pr.more ? '+' : ''})` : ''}${ranges.length ? `, its ${PROCESSING_METHOD}() method` : `. It has no ${PROCESSING_METHOD}() method: the whole class`}.`
     : key === 'command' && row && row.commandAuto
     ? `From @${row.commandAuto.handler.kind}Handler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
     : key === 'validator' && row && row.validatorAuto
