@@ -23,7 +23,7 @@ const DEFAULT = [
   'Controller=*Controller.java',
   'Api=*Api.java',
   'Validator=*Validator.java',
-  'Config=*Config.java',
+  'Config=*Config.java, *Configure.java, *Configurer.java, *Configuration.java',
   'Resolver=*Resolver.java',
   'DAOImpl=*DAOImpl.java',
   'DAO=*DAO.java',
@@ -39,7 +39,7 @@ const DEFAULT = [
   'Processor=*Processor.java',
   'Exception=*Exception.java',
   'Setup=*Setup.java',
-  'Handler=*Handler.java',
+  'Handler=*Handler.java, *Handle.java',
   'Builder=*Builder.java',
   'Template=*Template.java',
   'Endpoint=*Endpoint.java',
@@ -59,6 +59,7 @@ const DEFAULT = [
   'Manager=*Manager.java',
   'Wrapper=*Wrapper.java',
   'Strategy=*Strategy.java',
+  'Policy=*Policy.java',
   'Event=*Event.java',
   '# A Helper under a folder mapper is a Mapper[Helper] (before the Helper ending)',
   'Mapper[Helper]=mapper/**/*Helper.java',
@@ -80,7 +81,7 @@ const DEFAULT = [
   'Controller=*Controller*.java',
   'Api=*Api*.java',
   'Validator=*Validator*.java',
-  'Config=*Config*.java',
+  'Config=*Config*.java, *Configure*.java, *Configurer*.java, *Configuration*.java',
   'Resolver=*Resolver*.java',
   'DAOImpl=*DAOImpl*.java',
   'DAO=*DAO*.java',
@@ -96,7 +97,7 @@ const DEFAULT = [
   'Processor=*Processor*.java',
   'Exception=*Exception*.java',
   'Setup=*Setup*.java',
-  'Handler=*Handler*.java',
+  'Handler=*Handler*.java, *Handle*.java',
   'Builder=*Builder*.java',
   'Template=*Template*.java',
   'Endpoint=*Endpoint*.java',
@@ -116,6 +117,7 @@ const DEFAULT = [
   'Manager=*Manager*.java',
   'Wrapper=*Wrapper*.java',
   'Strategy=*Strategy*.java',
+  'Policy=*Policy*.java',
   'Event=*Event*.java',
   'Helper=*Helper*.java',
   'Constants=*Constants*.java',
@@ -189,8 +191,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '5f967a99';
+const DEFAULT_HASH = '88771c6f';
 const OLD_DEFAULTS = new Set([
+  '5f967a99',
   '2dc9d7c7',
   '57559a30',
   '3537475a',

@@ -1982,8 +1982,8 @@ const LAYERS = [
     cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
   },
   {
-    key: 'support', label: 'Support', group: 'components', folders: 'support', takes: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'],
-    about: 'The other helper classes, by their names: Factory, Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup and Template: their methods and what they use',
+    key: 'support', label: 'Support', group: 'components', folders: 'support', takes: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Policy', 'Builder', 'Setup', 'Template'],
+    about: 'The other helper classes, by their names: Factory, Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Policy, Builder, Setup and Template: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
     cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
@@ -2178,7 +2178,7 @@ const CHECK = '\u0001check';
 // The natures (Settings › File natures) each layer is meant to have, its own first.
 const LAYER_NATURES = { endpoint: ['Endpoint'], router: ['Router'], validator: ['Validator'], model: ['Data'], processing: ['Command', 'Processor'], service: ['Service', 'ServiceImpl'], dao: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]', 'Repo'], domain: ['Data', 'Repo'], integration: ['Integration[NA]', 'Integration', 'Generator', 'Processor', 'Config', 'Data'], config: ['Config', 'Resolver'], constants: ['Constants[NA]', 'Constants', 'Constant'],
   web: ['Filter', 'Interceptor', 'Aspect', 'Handler', 'Exception'], messaging: ['Listener', 'Producer', 'Consumer', 'Event', 'Job'],
-  support: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'], templates: ['Template'] };
+  support: ['Factory', 'Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Policy', 'Builder', 'Setup', 'Template'], templates: ['Template'] };
 const repoLists = () => [
   { key: 'af', label: 'API File', box: 'af-folder', folders: 'api/*Api.java', ext: '.java', natures: ['Api'], map: () => apiFileList.map() },
   { key: 'cf', label: 'Controller', box: 'cf-folder', folders: 'api/*ApiController.java', ext: '.java', natures: ['Controller'], map: () => controllerFileList.map() },
