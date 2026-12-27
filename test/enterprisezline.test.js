@@ -2470,3 +2470,21 @@ test('Enterprise Trace from an API method name: API -> Controller -> Command, no
   assert.equal(found.api.sure, true);
   assert.equal(found.controller.sure, true);
 });
+
+test('a Controller handler\'s Validator: its validator folder first, then any validator folder', () => {
+  const { handlerFile, handlerFiles, validatorPathFrom } = require('../public/shared/location');
+  const ctl = 'src/main/java/com/x/api/PayController.java';
+  assert.strictEqual(validatorPathFrom(ctl), 'src/main/java/com/x/api/validator');
+  const own = 'src/main/java/com/x/api/validator/PayValidator.java';
+  const other = 'src/main/java/com/x/validators/PayValidator.java';
+  const far = 'src/main/java/com/y/PayValidator.java';
+  assert.deepStrictEqual(handlerFile([far, other, own], ctl, 'PayValidator', () => 0, 'validator'), { file: own });
+  assert.deepStrictEqual(handlerFile([far, other], ctl, 'PayValidator', () => 0, 'validator'), { file: other });
+  assert.deepStrictEqual(handlerFile([far, other], ctl, 'PayValidator'), { several: [far, other] });  // as a Command: no preference
+  assert.deepStrictEqual(handlerFiles([far, other, own], ctl, 'PayValidator', 'validator'), [own, other, far]);
+  // The country still comes first.
+  const sg = 'src/main/java/com/y/sg/PayValidator.java';
+  const C = require('../public/shared/country');
+  const codes = C.parseCodes('sg=Singapore').codes;
+  assert.deepStrictEqual(handlerFile([own, sg], ctl, 'PayValidator', p => C.folderRank(p, 'SG', codes), 'validator'), { file: sg });
+});

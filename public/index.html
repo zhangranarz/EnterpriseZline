@@ -42,9 +42,9 @@
       <form id="form" class="card">
         <div id="login-summary" class="summary"></div>
         <div class="api-field">
-          <label for="api"><span>API method</span></label>
+          <label for="api"><span>API method or path</span></label>
           <div class="api-row">
-            <input id="api" name="api" placeholder="processSubmitApi" autocomplete="off">
+            <input id="api" name="api" placeholder="processSubmitApi or /orders/submit" autocomplete="off">
           </div>
           <div id="find-ep-result" class="find-result" hidden></div>
         </div>
@@ -82,7 +82,7 @@
               <div class="card-title">Flow <span id="flow-state" class="state"></span></div>
               <div class="table-wrap">
                 <table id="flow">
-                  <thead><tr><th>Method</th><th>API</th><th>Controller</th><th>Command</th></tr></thead>
+                  <thead><tr><th>Method</th><th>API</th><th>Controller</th><th>Command</th><th>Validator</th></tr></thead>
                   <tbody></tbody>
                 </table>
               </div>
@@ -96,6 +96,7 @@
             <button type="button" class="subtab subsubtab" role="tab" data-ecsub="api" aria-controls="ec-apictl-api" aria-selected="false" tabindex="-1">API</button>
             <button type="button" class="subtab subsubtab" role="tab" data-ecsub="controller" aria-controls="ec-apictl-controller" aria-selected="false" tabindex="-1">Controller</button>
             <button type="button" class="subtab subsubtab" role="tab" data-ecsub="command" aria-controls="ec-apictl-command" aria-selected="false" tabindex="-1">Command</button>
+            <button type="button" class="subtab subsubtab" role="tab" data-ecsub="validator" aria-controls="ec-apictl-validator" aria-selected="false" tabindex="-1">Validator</button>
           </div>
           <div class="ec-subsub" id="ec-apictl-api" data-ecsub="api" role="tabpanel">
             <div class="ec-slot" id="slot-api"></div>
@@ -108,6 +109,10 @@
           <div class="ec-subsub" id="ec-apictl-command" data-ecsub="command" role="tabpanel">
             <div class="ec-slot" id="slot-command"></div>
             <p class="note ec-empty">No Command file: none was pulled, and no @CommandHandler names one.</p>
+          </div>
+          <div class="ec-subsub" id="ec-apictl-validator" data-ecsub="validator" role="tabpanel">
+            <div class="ec-slot" id="slot-validator"></div>
+            <p class="note ec-empty">No Validator: no handler names one (validator = "…"), or it was not found.</p>
           </div>
         </div>
       </section>

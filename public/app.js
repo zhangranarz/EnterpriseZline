@@ -448,9 +448,19 @@ $('api').addEventListener('input', () => store.set('apiMethod', $('api').value.t
 // ---- The country of an API path (/spl/sg/payment), with the codes in Settings ----
 
 const countryCodes = () => Country.parseCodes(store.get('countries') || Country.DEFAULT).codes;
-// The country to trace for: that of the folder of the API File (else the Controller File) in the APIController box
-// (Country.ofFolder): its code, '' for a regional one, null when neither is filled in.
-const apiCode = () => { const p = apictlPath(); return p ? (Country.ofFolder(p, countryCodes()) || {}).code || '' : null; };
+// What is typed in the API field: an API path (/spl/sg/orders/submit, or a URL) when it has a "/", else an API method.
+const isApiPath = text => String(text || '').includes('/');
+// The country to trace for: that of an API path typed (a code as a whole part of it, Country.inApi), else that of the folder
+// of the API File (else the Controller File) in the APIController box (Country.ofFolder): its code, '' for a regional one,
+// null when there is neither (an API method and no file).
+const apiCode = () => {
+  const typed = $('api').value.trim();
+  const codes = countryCodes();
+  const inPath = isApiPath(typed) ? Country.inApi(typed, codes) : null;
+  if (inPath) return inPath.code;
+  const p = apictlPath();
+  return p ? (Country.ofFolder(p, codes) || {}).code || '' : isApiPath(typed) ? '' : null;
+};
 function apictlPath() {
   const box = parts.find(p => p.key === 'apictl');
   const urls = box.fileUrls();
@@ -1486,12 +1496,13 @@ function beanIndex(scan, conn) {
   })();
   return scan.beans;
 }
-// { files, by: 'component' | 'name' } for a handler name; files: [] when none is found.
-function handlerTargets(beans, byName, controllerFile, name) {
+// { files, by: 'component' | 'name' } for a handler name; files: [] when none is found. kind: 'command' or 'validator'
+// (by class name, a Validator in the Controller's validator folder comes first, see Loc.handlerFiles).
+function handlerTargets(beans, byName, controllerFile, name, kind = 'command') {
   const beansNamed = beans.get(name) || [];
   if (beansNamed.length) return { files: [...new Set(beansNamed.map(b => b.file))].slice(0, 30), by: 'component' };
   const cls = Java.handlerClass(name);
-  return { files: cls ? Loc.handlerFiles(byName.get(`${cls}.java`) || [], controllerFile, cls).slice(0, 30) : [], by: 'name' };
+  return { files: cls ? Loc.handlerFiles(byName.get(`${cls}.java`) || [], controllerFile, cls, kind).slice(0, 30) : [], by: 'name' };
 }
 async function attachCommands(scan, rows, conn) {
   if (!rows.some(r => Java.mainHandler(r.handlers))) return;
@@ -1504,7 +1515,7 @@ async function attachCommands(scan, rows, conn) {
     r.command = { ...handlerTargets(beans, byName, r.file, main.handler), name: main.handler };
     // The validator named by the handler (validator = "…"): looked up the same way, by @Component, else by class name.
     const validator = (main.more.find(([k]) => k === 'validator') || [])[1];
-    if (validator) r.validator = { ...handlerTargets(beans, byName, r.file, validator), name: validator };
+    if (validator) r.validator = { ...handlerTargets(beans, byName, r.file, validator, 'validator'), name: validator };
   }
 }
 // The Validator column: the class the handler's validator names, with the name as written above it when it differs.
@@ -1558,10 +1569,15 @@ function saveMethodIndex(prefix, scan, rows) {
     const main = Java.mainHandler(r.handlers);
     if (!main) return { handler: null };
     const validator = (main.more.find(([k]) => k === 'validator') || [])[1];
-    return { handler: { kind: main.kind, handler: main.handler, validator }, ...(r.command && r.command.by === 'component' ? { commandFiles: r.command.files, commandBy: 'component' } : fileOf(r.file, Java.handlerClass(main.handler))) };
+    return { handler: { kind: main.kind, handler: main.handler, validator }, ...(r.command && r.command.by === 'component' ? { commandFiles: r.command.files, commandBy: 'component' } : fileOf(r.file, Java.handlerClass(main.handler))),
+      // The Validator's files, in the order of Loc.handlerFiles (its validator folder first); which one depends on the country (validatorOf).
+      ...(r.validator ? { validatorFiles: r.validator.files, validatorBy: r.validator.by } : {}) };
   };
-  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(),
-    rows: rows.filter(r => !r.overridden).map(r => ({ type: r.type, name: r.name, line: r.line, file: r.file, supers: r.supers, ...(prefix === 'cf' ? handlersOf(r) : {}) })) };
+  // The Controller's paths (class and method joined, e.g. /orders/submit) and HTTP methods: Enterprise Trace finds a method by
+  // its API path with them. paths: [] for a method without a mapping.
+  const pathsOf = r => ({ paths: r.mapping ? r.mapping.full : [], http: r.mapping ? r.mapping.methods : [] });
+  const data = { project: scan.project, repo: scan.repo, scanned: scan.folder, at: Date.now(), version: 2,
+    rows: rows.filter(r => !r.overridden).map(r => ({ type: r.type, name: r.name, line: r.line, file: r.file, supers: r.supers, ...(prefix === 'cf' ? { ...handlersOf(r), ...pathsOf(r) } : {}) })) };
   return saveIndex(methodIndexKey(prefix, scan.cfg.baseUrl, scan.project, scan.repo), data);
 }
 // The rows of one of these lists for a family: those of its repositories, else of every other one; each with
@@ -2472,7 +2488,8 @@ const emptyApictl = () => apictlRows().filter(f => !f.name.value.trim() && !f.ur
 // that name (Java.findApiFiles). where: { project, repo } of the APIController box. Files filled in stay.
 // sureOnly: not those that fit by the method name only.
 // Returns { html, filled: [{ f, at: { path, project, repo } }] }.
-function fillFromLists(names, where, sureOnly = false) {
+// controller: the Controller list row already chosen (by the API path), so the API File is the one it belongs to.
+function fillFromLists(names, where, sureOnly = false, controller = null) {
   const none = { html: '', filled: [] };
   const empty = emptyApictl();
   if (!empty.length || !names.length) return none;
@@ -2487,7 +2504,7 @@ function fillFromLists(names, where, sureOnly = false) {
   const code = apiCode();
   const codes = countryCodes();
   const rowsOf = list => { const fits = rows => rows.filter(r => names.includes(r.name)); return list ? (fits(list.mine).length ? fits(list.mine) : fits(list.others)) : []; };
-  const found = Java.findApiFiles(rowsOf(lists.api), rowsOf(lists.controller), names, '', {
+  const found = Java.findApiFiles(rowsOf(lists.api), controller ? [controller] : rowsOf(lists.controller), names, '', {
     rank: r => Country.folderRank(r.file, code, codes), plain: (word, r) => Country.plainWord(word, r ? r.file : '', codes),
   });
   const hits = empty.filter(f => found[f.key] && found[f.key].row && (found[f.key].sure || !sureOnly));
@@ -2539,6 +2556,52 @@ function commandOf(row) {
   const old = !row.commandFiles && !!code && !(hit && hit.file && rank(hit.file) === 0);
   return old ? { old } : hit && hit.file ? { at: Family.locate(hit.file, row.ix) } : hit;
 }
+// The Validator file of a row of the Controller list (validatorFiles, saved by this version): { at }, { several } or null.
+function validatorOf(row) {
+  const files = row.validatorFiles || [];
+  if (!row.handler || !row.handler.validator || !files.length) return null;
+  const { rank } = commandRank(row.file);
+  const lowest = Math.min(...files.map(rank));
+  const best = files.filter(p => rank(p) === lowest);
+  const hit = row.validatorBy === 'component' ? (best.length === 1 ? { file: best[0] } : { several: best })
+    : Loc.handlerFile(files, row.listed, Java.handlerClass(row.handler.validator), rank, 'validator');
+  return hit && hit.file ? { at: Family.locate(hit.file, row.ix) } : hit;
+}
+
+// An API path (/spl/sg/orders/submit): the Controller method mapped to it, from the saved Controller list (its paths: class and
+// method joined). Exact matches before those that match the end of the path (the API usually starts with a context path the code
+// leaves out), the longest; then the files for the API's country, then the regional ones (Country.folderRank); then the repository
+// traced before its base. Returns { row, via: { path, http, match }, html } or { html } (why none).
+function methodForPath(api) {
+  const box = parts.find(p => p.key === 'apictl');
+  const where = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
+  if (!where.repo) return { html: 'API path: pick the Project and Repository of the APIController box to look the method up.' };
+  const list = methodRows('cf', familyFor(where));
+  if (!list) return { html: `API path: no Controller list was made yet: pull <code>${esc(where.repo)}</code> in the Repository tab first.` };
+  const withPaths = rows => rows.filter(r => Array.isArray(r.paths));
+  if (!withPaths([...list.mine, ...list.others]).length) return { html: 'API path: the Controller list was made by an older version, without the paths: pull the repository in the Repository tab again.' };
+  const match = rows => Java.matchEndpoints(withPaths(rows).map(r => ({ row: r, paths: r.paths })), api);
+  let hits = match(list.mine);
+  if (!hits.length) hits = match(list.others);
+  const target = Java.normaliseApi(api);
+  if (!hits.length) return { html: `API path: no method in the Controller list is mapped to <code>${esc(target)}</code>.` };
+  const codes = countryCodes();
+  const code = apiCode();
+  const narrow = (rows, score) => { const low = Math.min(...rows.map(score)); return rows.filter(h => score(h) === low); };
+  let best = hits.filter(h => h.match === hits[0].match && h.path.length === hits[0].path.length);
+  best = narrow(best, h => Country.folderRank(plainPath(h.row.file), code, codes));
+  best = narrow(best, h => h.row.level || 0);
+  best = [...new Map(best.map(h => [`${h.row.project}/${h.row.repo}/${h.row.file}#${h.row.name}`, h])).values()];
+  const fileOf = h => h.row.file.split('/').pop();
+  if (best.length > 1) return { html: `API path: ${best.length} methods are mapped to <code>${esc(target)}</code>, so none was chosen: ${best.slice(0, 8).map(h => `<code>${esc(h.row.name)}()</code> in <code>${esc(fileOf(h))}</code> ${folderTag(plainPath(h.row.file), code)}`.trim()).join(', ')}.` };
+  const h = best[0];
+  const http = (h.row.http || []).join(', ') || 'any HTTP method';
+  return {
+    row: h.row, via: { path: h.path, http: h.row.http || [], match: h.match },
+    html: `API path: <code>${esc(target)}</code> is ${esc(http)} <code>${esc(h.path)}</code> (${h.match === 'exact' ? 'exact match' : 'matches the end of the path'}) of <code>${esc(h.row.name)}()</code> in <code>${esc(fileOf(h))}</code>${folderTag(plainPath(h.row.file), code) ? ` ${folderTag(plainPath(h.row.file), code)}` : ''}${h.row.level ? `; in ${esc(h.row.repo)}` : ''}.`,
+  };
+}
+
 // A method's handler in the Controller list, for Java.traceMethod.
 function listedHandlers(at) {
   const rows = controllerRows(at);
@@ -2562,12 +2625,12 @@ function fillCommandBox(at) {
 
 // The empty API and Controller Files, found by the API method in the Repository's API File and Controller lists,
 // filled in and pulled into `results`. Returns a line of HTML, or ''.
-async function addApiController(results, method, conn) {
+async function addApiController(results, method, conn, controller = null) {
   if (!method || !emptyApictl().length) return '';
   const box = parts.find(p => p.key === 'apictl');
   const where = { project: box.$('project').value.trim(), repo: box.$('repo').value.trim() };
   if (!where.repo) return 'APIController: pick the Project and Repository of the APIController box to look the files up.';
-  const list = fillFromLists([method], where);
+  const list = fillFromLists([method], where, false, controller);
   if (list.noList) return `APIController: no API File or Controller list was made yet: pull <code>${esc(where.repo)}</code> in the Repository tab first, or fill in the files.`;
   const cfgOf = w => ({ ...conn, project: w.project, repo: w.repo, branch: '' });
   results.push(...await Promise.all(list.filled.map(({ f, at }) => fetchFile({ key: f.key, label: f.label, url: at.path, part: box }, cfgOf(at), conn))));
@@ -2585,7 +2648,7 @@ function showFindResult(html, bad = false) {
   // The gist of a part: its first sentence or clause ("Found /x (GET)", "APIController: …").
   const gist = text => {
     const t = text.replace(/\s+/g, ' ').trim();
-    const m = t.match(/^((?:Route|Reference|APIController):\s*)?(.*?)(?::\s|;\s|\.(?:\s|$)|$)/);
+    const m = t.match(/^((?:API path|APIController):\s*)?(.*?)(?::\s|;\s|\.(?:\s|$)|$)/);
     return ((m[1] || '') + m[2]).replace(/, the .*$/, '').slice(0, 140);
   };
   const blocks = [...body.childNodes].filter(n => !(n.nodeType === 1 && n.classList.contains('find-route')));
@@ -2605,7 +2668,7 @@ $('api').addEventListener('input', () => { $('find-ep-result').hidden = true; })
 
 // ---- Pull the files and follow API method -> API -> Controller -> Command ----
 
-const FILE_ORDER = ['api', 'controller', 'command'];
+const FILE_ORDER = ['api', 'controller', 'command', 'validator'];
 let view = null;  // { files, flows, selected, panes, whole }
 
 // Pulls one file from Bitbucket: c.url is a file URL or a path inside cfg's project and repository.
@@ -2643,10 +2706,34 @@ $('form').addEventListener('submit', async e => {
     return;
   }
   clearFilled();
-  const method = Java.methodName($('api').value);
+  // An API path: the method mapped to it in the Controller list, whose file fills an empty Controller File.
+  const typed = $('api').value.trim();
+  let method = isApiPath(typed) ? '' : Java.methodName(typed);
+  let via = null;
+  let pathNote = '';
+  let pathRow = null;
+  if (isApiPath(typed)) {
+    const found = methodForPath(typed);
+    pathNote = found.html;
+    if (found.row) {
+      ({ via } = found);
+      method = found.row.name;
+      pathRow = found.row;
+      const box = parts.find(p => p.key === 'apictl');
+      const ctl = box.files.find(f => f.key === 'controller');
+      if (!ctl.name.value.trim() && !ctl.url.value.trim()) {
+        setFileRow(box, ctl, { file: found.row.file, project: found.row.project, repo: found.row.repo }, '.java');
+        refreshBox(box, [ctl]);
+        rememberFilled(box, [ctl]);
+      }
+    }
+  }
   const chosen = parts.flatMap(p => p.fileUrls()).filter(c => c.part.key !== 'repoScan');
+  if (pathNote && !method) showFindResult(`<div class="find-route">${pathNote}</div>`, true);
   if (!chosen.length && !method) {
-    setStatus('Type the API method, or fill in the API File or Controller File.', true);
+    $('result').hidden = true;  // the result of the API before no longer applies
+    view = null;
+    setStatus(isApiPath(typed) ? 'No method found for this API path (see the message under it).' : 'Type the API method or path, or fill in the API File or Controller File.', true);
     $('api').focus();
     return;
   }
@@ -2656,14 +2743,16 @@ $('form').addEventListener('submit', async e => {
   try {
     const results = await Promise.all(chosen.map(c => pull(c, c.part.cfg(conn))));
     setStatus('Looking for the API and Controller files…');
-    const ctlNote = await addApiController(results, method, conn);
-    if (ctlNote) showFindResult(`<div class="find-route">${ctlNote}</div>`);
+    const ctlNote = await addApiController(results, method, conn, pathRow);
+    const notes = [pathNote, ctlNote].filter(Boolean);
+    if (notes.length) showFindResult(notes.map(n => `<div class="find-route">${n}</div>`).join(''), !method);
 
     // Second round: the Command classes named by the Controller methods' @CommandHandler or @MultipartHandler. Each is
     // looked for as the file in the Command box, the file in the Controller list, in the Controller's project and
     // repository in the folder = Controller folder - last "api" + processing/impl, and then by its name in the repository and its bases.
     // Those in a folder of the country traced come first, then the regional ones.
     const handlers = {};
+    const validators = {};  // by the name in validator = "…": the file pulled, or its message
     const byKey = Object.fromEntries(results.map(r => [r.key, r]));
     const content = k => (byKey[k] && byKey[k].content != null ? byKey[k].content : null);
     const controller = byKey.controller;
@@ -2710,14 +2799,36 @@ $('form').addEventListener('submit', async e => {
       // Show where the (first) Command came from in the Command box.
       const shown = names.length && handlers[names[0]];
       if (shown && shown.loc && !results.includes(shown)) fillCommandBox(shown.loc);
+
+      // Third round: the Validators the handlers name (validator = "…"). From the Controller list (validatorOf: by @Component,
+      // else by class name with its validator folder first), else by class name in the repository and its bases (Loc.handlerFile,
+      // kind 'validator'). They have no box: they are shown in APIController › Validator.
+      const vNames = [...new Set(first.rows.map(r => r.commandHandler && r.commandHandler.validator).filter(Boolean))];
+      if (vNames.length) setStatus(`Pulling the Validator ${vNames.join(', ')} named by the Controller's handler…`);
+      const findV = async name => {
+        const cls = Java.handlerClass(name);
+        const fail = (error, more = {}) => ({ key: 'validator', label: 'Validator', url: `${cls || name}.java`, error, ...more });
+        const row = listed.find(r => r.handler && r.handler.validator === name && r.validatorFiles);
+        let hit = row ? validatorOf(row) : null;
+        if (!hit && cls) {
+          const family = familyFor(at);
+          const { files } = await familyFinder(family, conn, at);
+          const h = Loc.handlerFile(files, Family.nameFrom(family[0], at, at.path), cls, commandRank(at.path).rank, 'validator');
+          hit = h && h.file ? { at: Family.locate(h.file, family[0]) } : h;
+        }
+        if (hit && hit.several) return fail(`${hit.several.length} files fit the validator ${name}, so none was chosen: ${hit.several.slice(0, 8).map(plainPath).join(', ')}.`, { several: true });
+        if (!hit || !hit.at) return fail(`${name}: no ${cls || name}.java in ${at.repo} or its bases.`);
+        return pull({ key: 'validator', label: 'Validator', url: hit.at.path }, { ...conn, project: hit.at.project, repo: hit.at.repo, branch: Family.sameRepo(hit.at, at) ? at.ref : '' });
+      };
+      await Promise.all(vNames.map(async n => { validators[n] = await findV(n); }));
     }
 
-    const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h))];
+    const all = [...results, ...Object.values(handlers).filter(h => !results.includes(h)), ...Object.values(validators)];
     const ok = all.filter(r => r.content != null);
     if (ok.some(r => !r.offline)) loggedIn = true;
     if (all.some(r => r.status === 401)) loggedIn = false;
     updateState();
-    render(results, method, handlers);
+    render(results, method, handlers, validators, via);
     const failed = all.filter(r => r.error);
     if (!all.length) setStatus('Nothing pulled: no API or Controller file was filled in or found for this method (see the message under it).', true);
     else setStatus(copyNote(all) + (failed.length
@@ -2728,7 +2839,9 @@ $('form').addEventListener('submit', async e => {
   }
 });
 
-function render(results, method, handlers = {}) {
+// handlers, validators: the Command and Validator files pulled for the handlers, by name. via: how an API path led to the
+// method ({ path, http, match }), or null.
+function render(results, method, handlers = {}, validators = {}, via = null) {
   const files = Object.fromEntries(results.map(r => [r.key, r]));
   const src = k => (files[k] && files[k].content != null ? files[k].content : null);
   const flows = Java.traceMethod({
@@ -2741,17 +2854,36 @@ function render(results, method, handlers = {}) {
     const h = r.commandHandler;
     const file = h && handlers[h.command];
     if (!file) continue;
+    // The class of the file found (by @Component it can differ from the name: orders.submit -> OrderSubmitCommand).
+    const cmdCls = file.loc ? file.loc.path.split('/').pop().replace(/\.java$/i, '') : h.command;
     const classLine = file.content != null
-      ? file.content.split(/\r?\n/).findIndex(l => new RegExp(`\\b(class|interface|record|enum)\\s+${h.command}\\b`).test(l)) + 1 || 1
+      ? file.content.split(/\r?\n/).findIndex(l => new RegExp(`\\b(class|interface|record|enum)\\s+${cmdCls}\\b`).test(l)) + 1 || 1
       : 1;
     r.commandAuto = { ...file, handler: h, classLine };
     r.command = [];
     r.edges = r.edges.filter(e => e.to.layer !== 'command');
     r.edges.push({
       from: { layer: 'controller', name: h.method, declLine: h.declLine },
-      to: { layer: 'command', name: h.command, declLine: `class-${h.command}`, label: h.command, refLine: classLine },
+      to: { layer: 'command', name: h.command, declLine: `class-${h.command}`, label: cmdCls, refLine: classLine },
       kind: 'call',
       call: `@${h.kind}Handler(${h.kind === 'Command' ? 'command' : 'handler'} = "${h.name}"${h.validator ? `, validator = "${h.validator}"` : ''})`,
+    });
+  }
+  // The handler's validator = "X": the Validator class, pulled as X.java (or the file its list row gives).
+  for (const r of flows.rows) {
+    const h = r.commandHandler;
+    const file = h && h.validator && validators[h.validator];
+    if (!file) continue;
+    const cls = Java.handlerClass(h.validator);
+    const classLine = file.content != null
+      ? file.content.split(/\r?\n/).findIndex(l => new RegExp(`\\b(class|interface|record|enum)\\s+${cls}\\b`).test(l)) + 1 || 1
+      : 1;
+    r.validatorAuto = { ...file, handler: h, name: h.validator, cls, classLine };
+    r.edges.push({
+      from: { layer: 'controller', name: h.method, declLine: h.declLine },
+      to: { layer: 'validator', name: cls, declLine: `class-${cls}`, label: cls, refLine: classLine },
+      kind: 'call',
+      call: `validator = "${h.validator}"`,
     });
   }
   const codes = countryCodes();
@@ -2771,19 +2903,30 @@ function render(results, method, handlers = {}) {
   const commandCell = r => {
     if (r.commandAuto) {
       const h = r.commandAuto.handler;
-      const v = h.validator ? `; validator <code>${esc(h.validator)}</code>` : '';
-      return `<code>${esc(h.command)}</code>${r.commandAuto.error ? ` <span class="none">(${r.commandAuto.several ? 'several files' : 'not found'})</span>` : ''}${r.commandAuto.loc ? ` ${folderTag(r.commandAuto.loc.path, code)}`.trimEnd() : ''} <small>(@${h.kind}Handler${h.name === h.command ? '' : ` <code>${esc(h.name)}</code>`}${v})</small>`;
+      // The class of the file found (by @Component it can differ from the name: orders.submit -> OrderSubmitCommand).
+      const cls = r.commandAuto.loc ? r.commandAuto.loc.path.split('/').pop().replace(/\.java$/i, '') : h.command;
+      return `<code>${esc(cls)}</code>${r.commandAuto.error ? ` <span class="none">(${r.commandAuto.several ? 'several files' : 'not found'})</span>` : ''}${r.commandAuto.loc ? ` ${folderTag(r.commandAuto.loc.path, code)}`.trimEnd() : ''} <small>(@${h.kind}Handler${h.name === cls ? '' : ` <code>${esc(h.name)}</code>`})</small>`;
     }
     return src('command') != null ? names(r.command) : notPulled;
   };
+  // The Validator the handler names, with where it was found.
+  const validatorCell = r => {
+    const h = r.commandHandler;
+    if (!h || !h.validator) return none;
+    const v = r.validatorAuto;
+    return `<code>${esc(Java.handlerClass(h.validator) || h.validator)}</code>${v && v.error ? ` <span class="none" title="${esc(v.error)}">(${v.several ? 'several files' : 'not found'})</span>` : ''}${v && v.loc ? ` ${folderTag(v.loc.path, code)}`.trimEnd() : ''}${Java.handlerClass(h.validator) === h.validator ? '' : ` <small>(validator = <code>${esc(h.validator)}</code>)</small>`}`;
+  };
+  // How an API path led to the method: its mapping, and the kind of match.
+  const viaCell = r => (via && r.name === method ? `<br><small>${esc((via.http || []).join(', ') || 'any')} <code>${esc(via.path)}</code> · ${via.match === 'exact' ? 'exact match' : 'matches the end'}</small>` : '');
   $('flow').querySelector('tbody').innerHTML = flows.rows.map((r, i) => `
     <tr data-row="${i}" tabindex="0">
-      <td><code>${esc(r.name)}()</code></td>
+      <td><code>${esc(r.name)}()</code>${viaCell(r)}</td>
       <td>${src('api') != null ? inFile('api', r.api) : notPulled}</td>
       <td>${src('controller') != null ? inFile('controller', r.controller) : notPulled}</td>
       <td>${commandCell(r)}</td>
+      <td>${validatorCell(r)}</td>
     </tr>`).join('') ||
-    `<tr><td colspan="4" class="none">${src('api') == null && src('controller') == null ? 'No API or Controller file was pulled.' : method ? `No method ${esc(method)}() in the API or Controller file.` : 'No methods found in the API or Controller file.'}</td></tr>`;
+    `<tr><td colspan="5" class="none">${src('api') == null && src('controller') == null ? 'No API or Controller file was pulled.' : method ? `No method ${esc(method)}() in the API or Controller file.` : 'No methods found in the API or Controller file.'}</td></tr>`;
 
   const linked = flows.rows.filter(r => r.command.length || r.commandAuto).length;
   $('flow-state').textContent = flows.rows.length ? `${flows.rows.length} row${flows.rows.length === 1 ? '' : 's'}, ${linked} with a Command` : '';
@@ -2804,7 +2947,7 @@ function render(results, method, handlers = {}) {
   // Each code pane goes in its slot in the sub-tabs (API, Controller, Command).
   for (const slot of document.querySelectorAll('#result .ec-slot')) slot.innerHTML = '';
   for (const key of FILE_ORDER) {
-    if (!files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto))) continue;
+    if (!files[key] && !(key === 'command' && flows.rows.some(r => r.commandAuto)) && !(key === 'validator' && flows.rows.some(r => r.validatorAuto))) continue;
     const pane = $('pane-template').content.firstElementChild.cloneNode(true);
     pane.dataset.pane = key;
     $('slot-' + key).append(pane);
@@ -2816,9 +2959,9 @@ function render(results, method, handlers = {}) {
 // ---- Enterprise Trace results in sub-tabs: Process (Diagram, Flow), APIController (API, Controller, Command).
 // The choices are remembered in this browser. ----
 
-const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command'] };
+const EC_SUBS = { process: ['diagram', 'flow'], apictl: ['api', 'controller', 'command', 'validator'] };
 // Where each code pane is: [sub-tab, sub-sub-tab].
-const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'] };
+const PANE_TAB = { api: ['apictl', 'api'], controller: ['apictl', 'controller'], command: ['apictl', 'command'], validator: ['apictl', 'validator'] };
 
 function showEc(sub, subsub, focus = false) {
   if (!EC_SUBS[sub]) sub = 'process';
@@ -2912,7 +3055,8 @@ function drawDiagram() {
   const lanes = {
     api: flows.classes.api, controller: flows.classes.controller,
     // The Command classes named by @CommandHandler, else the Command box's class.
-    command: [...new Set(flows.rows.filter(r => r.commandAuto).map(r => r.commandAuto.handler.command))].join(', ') || flows.classes.command,
+    command: [...new Set(flows.rows.filter(r => r.commandAuto).map(r => (r.commandAuto.loc ? r.commandAuto.loc.path.split('/').pop().replace(/\.java$/i, '') : r.commandAuto.handler.command)))].join(', ') || flows.classes.command,
+    validator: [...new Set(flows.rows.filter(r => r.validatorAuto).map(r => r.validatorAuto.cls))].join(', '),
   };
   $('diagram').innerHTML = Diagram.toSvg(graph, { lanes, selected: flows.rows.length > 1 ? view.selected : null });
   const row = flows.rows[view.selected];
@@ -2952,6 +3096,7 @@ function rowParts(key, row) {
   if (!row) return { ranges: [], marks: [] };
   // A Command named by @CommandHandler: the whole class, its declaration marked.
   if (key === 'command' && row.commandAuto) return { ranges: [], marks: [row.commandAuto.classLine] };
+  if (key === 'validator') return { ranges: [], marks: row.validatorAuto ? [row.validatorAuto.classLine] : [] };
   const found = (row[key] || []).filter(Boolean);
   const ranges = [];
   for (const [s, e] of found.map(m => [m.startLine, m.endLine]).sort((a, b) => a[0] - b[0])) {
@@ -2970,6 +3115,7 @@ function rowParts(key, row) {
 function paneFile(key) {
   const row = view.flows.rows[view.selected];
   if (key === 'command' && row && row.commandAuto) return row.commandAuto;
+  if (key === 'validator') return row && row.validatorAuto ? { ...row.validatorAuto, label: 'Validator' } : null;
   return view.files[key];
 }
 
@@ -2978,12 +3124,12 @@ function drawPane(key) {
   const pane = view.panes[key];
   const q = cls => pane.querySelector('.' + cls);
   if (!f) {
-    // Only @CommandHandler Commands were pulled, and this row has none.
-    q('pane-label').textContent = 'Command';
+    // Only @CommandHandler Commands (or Validators) were pulled, and this row has none.
+    q('pane-label').textContent = key === 'validator' ? 'Validator' : 'Command';
     q('pane-file').textContent = '—';
     q('pane-where').textContent = '';
     q('pane-open').hidden = true;
-    q('pane-msg').textContent = 'The Controller method of this row has no @CommandHandler.';
+    q('pane-msg').textContent = key === 'validator' ? 'The handler of this row\'s Controller method names no validator.' : 'The Controller method of this row has no @CommandHandler.';
     q('pane-msg').className = 'pane-msg note';
     q('pane-msg').hidden = false;
     q('pane-code').innerHTML = '';
@@ -3014,6 +3160,8 @@ function drawPane(key) {
   msg.className = 'pane-msg note';
   msg.textContent = key === 'command' && row && row.commandAuto
     ? `From @${row.commandAuto.handler.kind}Handler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
+    : key === 'validator' && row && row.validatorAuto
+      ? `From validator = "${row.validatorAuto.name}" of @${row.validatorAuto.handler.kind}Handler on ${row.validatorAuto.handler.method}() in the Controller: the whole class.`
     : ranges.length ? ''
     : row ? `No ${f.label} method for this row: showing the whole file.` : '';
   msg.hidden = !msg.textContent;

@@ -48,4 +48,17 @@ Here the Command is not typed in: it is found from the Controller. Repository `b
 | APIController | `src/main/java/com/api` | API File `PaymentApi`, Controller File `PaymentController` (or leave both empty: found from the lists) |
 | Command | *(leave empty)* | |
 
-API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Controller method has `@CommandHandler(command = "SubmitApiCommand", validator = "SubmitApiValidator")`, so `src/main/java/com/processing/impl/SubmitApiCommand.java` (the Controller's folder without `api`, plus `processing/impl`) is pulled, and the Command box is filled in with it. Try `processCancelApi` too: its `@CommandHandler` is written over three lines and leads to `CancelApiCommand`.
+API method `processSubmitApi`: API and Controller `processSubmitApi()`. That Controller method has `@CommandHandler(command = "SubmitApiCommand", validator = "SubmitApiValidator")`, so `src/main/java/com/processing/impl/SubmitApiCommand.java` (the Controller's folder without `api`, plus `processing/impl`) is pulled, and the Command box is filled in with it. Try `processCancelApi` too: its `@CommandHandler` is written over three lines and leads to `CancelApiCommand`. The validator `SubmitApiValidator` has no file in this demo: the **Validator** column says *not found*, and so does the status line.
+
+## API path and Validator: the enterprise-app repository
+
+Pull `enterprise-app` in **Repository**. In the Enterprise tab, pick Repository `enterprise-app` in the APIController box, leave the files empty, and type:
+
+| API method or path | Result |
+|---|---|
+| `submit` | Controller `OrderApiController` (it implements no API interface), Command `OrderSubmitCommand` (its `@Component("orders.submit")`), Validator `OrderRequestValidator` from `api/validator`: shown in **APIController › Validator** and as a box in the diagram |
+| `/orders/submit` | the same, found by the path: `POST /orders/submit · exact match` under the method in Flow |
+| `https://gw.example.com/spl/orders/check?x=1` | `check()`: `POST /orders/check · matches the end`; no validator |
+| `/orders/nothing` | *No method found for this API path*; the message names the path |
+
+In **banking-api**, `/spl-banking/statements/123` finds `listStatements()` (`GET /statements/{accountId}`, written on the interface `StatementContract`).

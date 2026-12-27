@@ -138,24 +138,37 @@
     return [...(i >= 0 ? segs.slice(0, i) : segs), 'processing', 'impl'].join('/');
   }
 
-  // The files that can be a Controller's handler class (a Command): those of its name, tests left out, the one in the
-  // Controller's usual Command folder (commandPathFrom) first.
-  function handlerFiles(files, controllerFilePath, className) {
-    const usual = `${commandPathFrom(controllerFilePath)}/${className}.java`;
+  // The usual folder of a Controller's validators: a folder validator next to it, e.g. com/api/validator for com/api/PayController.java.
+  function validatorPathFrom(controllerFilePath) {
+    const segs = String(controllerFilePath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    segs.pop();  // the file name
+    return [...segs, 'validator'].join('/');
+  }
+  const usualFolder = (controllerFilePath, kind) => (kind === 'validator' ? validatorPathFrom : commandPathFrom)(controllerFilePath);
+  const inValidatorFolder = p => /(^|\/)validators?\//i.test(p);
+
+  // The files that can be a Controller's handler class: those of its name, tests left out, the one in the Controller's usual
+  // folder first: for a Command (kind 'command') its processing/impl folder (commandPathFrom); for a Validator (kind
+  // 'validator') its validator folder (validatorPathFrom), then those in any folder named validator or validators.
+  function handlerFiles(files, controllerFilePath, className, kind = 'command') {
+    const usual = `${usualFolder(controllerFilePath, kind)}/${className}.java`;
     const named = files.filter(p => p !== usual && (p === `${className}.java` || p.endsWith(`/${className}.java`)) && !isTestFile(p));
-    return files.includes(usual) ? [usual, ...named] : named;
+    const ordered = kind === 'validator' ? [...named.filter(inValidatorFolder), ...named.filter(p => !inValidatorFolder(p))] : named;
+    return files.includes(usual) ? [usual, ...ordered] : ordered;
   }
 
   // Which of them: those that suit the country traced best (rank(path), see Country.folderRank), of these the one in the
-  // usual folder, else the only one under it, else the only one: { file } | { several: [files] } | null.
-  function handlerFile(files, controllerFilePath, className, rank = () => 0) {
-    const folder = commandPathFrom(controllerFilePath);
-    const all = handlerFiles(files, controllerFilePath, className);
+  // usual folder, else the only one under it, else (a Validator) the only one in a validator folder, else the only one:
+  // { file } | { several: [files] } | null.
+  function handlerFile(files, controllerFilePath, className, rank = () => 0, kind = 'command') {
+    const folder = usualFolder(controllerFilePath, kind);
+    const all = handlerFiles(files, controllerFilePath, className, kind);
     const lowest = Math.min(...all.map(rank));
     const best = all.filter(p => rank(p) === lowest);
     if (best.includes(`${folder}/${className}.java`)) return { file: `${folder}/${className}.java` };
     const under = best.filter(p => p.startsWith(`${folder}/`));
-    const hits = under.length === 1 ? under : best;
+    const inValidator = kind === 'validator' ? best.filter(inValidatorFolder) : [];
+    const hits = under.length === 1 ? under : inValidator.length === 1 ? inValidator : best;
     return hits.length === 1 ? { file: hits[0] } : hits.length ? { several: hits } : null;
   }
 
@@ -421,7 +434,7 @@
   }
 
   const api = {
-    resolveLocation, buildFileUrl, commandPathFrom, loginCheckUrl, responseProblem, isCloud, LocationError,
+    resolveLocation, buildFileUrl, commandPathFrom, validatorPathFrom, loginCheckUrl, responseProblem, isCloud, LocationError,
     hasWildcard, globToRegExp, folderListUrl, parseFolderListing, javaPathFor, javaFinder, handlerFile, handlerFiles, fileListUrl, parseFileList, filesInFolders, helperFolders, isTestFile, templateName, templateFinder,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
