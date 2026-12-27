@@ -1088,6 +1088,8 @@ $('export-go').addEventListener('click', async () => {
       if (!s.family) await prepare(s);
       await openScan(s);
       await listsIdle();
+      // DB Config is read when its tab is opened: for the export, now (the files already read are not read again).
+      if (dbConfig.scan !== s || reading.get('dbc-go')) await dbConfig.map();
       const now = new Date();
       const sheets = Off.workbook({ bitbucket: connection().baseUrl || offline.bitbucket, tables: repoTables(s), repo: {
         project: s.project, repo: s.repo, folder: s.folder, base: baseTexts()[baseKey(s)] || (s.copy ? s.copy.base : ''),
@@ -1098,7 +1100,7 @@ $('export-go').addEventListener('click', async () => {
       done.push(`${name} (${bytes.length < 1048576 ? `${Math.max(1, Math.round(bytes.length / 1024))} KB` : `${(bytes.length / 1048576).toFixed(1)} MB`})`);
     }
     if (back && back !== repoScan) openScan(back);
-    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, API File, Controller, Util, the layers (Processing to Model) and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
+    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, API File, Controller, the layers (Endpoint to Templates), Util, DB Config, DB Tables and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
   } catch (err) {
     say(`Export failed: ${err.message}`, true);
   } finally {
@@ -1120,6 +1122,8 @@ function repoTables(scan) {
     ...layerLists.filter(l => l.def.group === 'endpoints').map(l => ({ name: l.def.label, about: `Endpoints › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     ...layerLists.filter(l => l.def.group === 'components').map(l => ({ name: l.def.label, about: `Components › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     { name: 'Util', about: 'Components › Util: the classes of the Util list', rows: utilList.table() },
+    { name: 'DB Config', about: 'DB Config: the parameters the code reads from a database table, by the Java call and by the SQL', rows: dbConfig.table() },
+    { name: 'DB Tables', about: 'DB Config: the table rows the parameters were looked for with (as described in this browser)', rows: dbConfig.tablesTable() },
   ];
 }
 
@@ -2143,6 +2147,7 @@ const dbConfig = (() => {
     const job = reading.get('dbc-go');
     if (job) job.stop();
     self.rows = [];
+    self.used = [];
     self.scan = null;
     $('dbc-table').hidden = true;
     $('dbc-copy').hidden = true;
@@ -2169,6 +2174,7 @@ const dbConfig = (() => {
     $('dbc-copy').hidden = true;
     $('dbc-state').className = 'state';
     const tables = self.tables.map(t => ({ ...t }));
+    self.used = tables;
     if (!tables.some(t => t.table || DbConfig.callOf(t.call))) {
       $('dbc-state').textContent = '';
       note('Add a row with a DB Table or a Java call (Class.method) to look for.');
@@ -2213,6 +2219,8 @@ const dbConfig = (() => {
     ].filter(Boolean).join(' '), failed.length > 0);
   }
   mapButton('dbc', map);
+  self.used = [];
+  self.tablesTable = () => [DBC_COLS.map(c => c[1]), ...self.used.map(t => DBC_COLS.map(([f]) => oneLine(t[f])))];
   self.table = () => [['Parameter', 'Country', 'DB Name', 'DB Table', 'Reference column', 'Value column', 'Used as', 'Found by', 'File', 'File path'], ...self.rows.map(r => [...cols(r), ...fileCols(r)].map(oneLine))];
   $('dbc-copy').addEventListener('click', async () => {
     try {

@@ -241,10 +241,12 @@ Every **Pull from Bitbucket** is kept while the page is open (at most 20, the ne
 | Summary | Repository, folder pulled, base repository, Bitbucket URL, when pulled and exported, and a row per sheet with its row count |
 | Folders | Every file: File, Nature, In lists, Check, File path, Rule (as Folders › Copy, but all files) |
 | API File, Controller, Util, the layers | The lists, with the columns of their **Copy** button, every row (no country filter) |
+| DB Config | The parameters read from a database table, with the columns of its **Copy** button. Made for the export when its tab was not opened, so the `.java` and `.xml` files are read (and are in Code) even with **Also read…** unticked |
+| DB Tables | The table rows of DB Config the parameters were looked for with (DB Name, DB Country, DB Table, Reference column, Value column, Java call) |
 | Code | The text of each file read: File path, Part, Lines, Text. A file longer than 30,000 characters takes several rows (Part *1 of 3* …), as an Excel cell holds at most 32,767 |
 | EnterpriseZline data (hidden) | What the page needs to load the file back: the list of all files and the lists as saved |
 
-- **Also read the N code files not read yet** (ticked): before writing, reads every `.java`, `.xml`, `.vm`, `.ftl`, `.properties`, `.yml`, `.json`, `.sql`, `.xsd`, `.wsdl` file the lists did not need (not those under `src/test`), so Enterprise Trace can follow any class offline. Untick it for smaller files with only what the lists read; **Stop** stops the reading and exports nothing.
+- **Also read the N code files not read yet** (ticked): before writing, reads every `.java`, `.xml`, `.vm`, `.ftl`, `.properties`, `.yml`, `.json`, `.sql`, `.xsd`, `.wsdl` file the lists did not need (not those under `src/test`), so Enterprise Trace can follow any class offline. Untick it for smaller files with only what the lists (and DB Config) read; **Stop** stops the reading and exports nothing.
 - To make each file's lists, the repositories are shown in turn (from the files already read) and the one shown before comes back at the end.
 - The files hold the code of these repositories: keep them as safe as a checkout of them. `*.ecomz.json` (the earlier JSON form) is in `.gitignore`; do not commit the Excel files either (`*.xlsx` is ignored too).
 
