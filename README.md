@@ -127,7 +127,7 @@ A name says what a file is meant to be, not what its code does: a badly named cl
 
 The results are in sub-tabs under the button: **Folders** (the tree above), **Endpoints**, **Components** and **DB Config**, each with its count (for Endpoints and Components, the counts of their sub-sub-tabs added up) (`…` while it is still reading). One shows at a time; click one, or use the arrow keys. The last one chosen is remembered in the browser and stays chosen when you pull again.
 
-**Endpoints** has the lists of how a request comes in: **API File** (opens by default; the choice is remembered), **Controller**, **Endpoint**, **Router**, **Validator** and **Model**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Web**, **Messaging & Jobs**, **Support**, **Templates** and **Util**. Endpoint to Model and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
+**Endpoints** has the lists of how a request comes in: **Controller** (opens by default; the choice is remembered), **API File**, **Endpoint**, **Router**, **Validator** and **Model**. **Components** has the lists of the code that does the work: **Processing**, **Service**, **DAO**, **Domain**, **Integration**, **Config**, **Constants**, **Web**, **Messaging & Jobs**, **Support**, **Templates** and **Util**. Endpoint to Model and the Components lists other than Util are described under *The folder lists* below. (The Endpoint File list, its Endpoint index and **Find Endpoint** were removed: type the Endpoint File in the Enterprise Trace tab.)
 
 Reading many files takes time (about a minute per 1,500, depending on Bitbucket): each list shows how far it is and about how long it still takes, and its **Map …** button is a **Stop** button meanwhile; what was read until then is kept, and the note says the list is not complete. A file is read once per scan, so mapping again with other folder names, or after Stop, only reads the new ones. When Bitbucket asks to slow down (HTTP 429), the tool waits and goes on. A list too big for the browser's storage works in the Enterprise Trace tab until the page is reloaded; the note says so.
 
@@ -240,7 +240,7 @@ Every **Pull from Bitbucket** is kept while the page is open (at most 20, the ne
 |---|---|
 | Summary | Repository, folder pulled, base repository, Bitbucket URL, when pulled and exported, and a row per sheet with its row count |
 | Folders | Every file: File, Nature, In lists, Check, File path, Rule (as Folders › Copy, but all files) |
-| API File, Controller, Util, the layers | The lists, with the columns of their **Copy** button, every row (no country filter) |
+| Controller, API File, the layers, Util | The lists, with the columns of their **Copy** button, every row (no country filter) |
 | DB Config | The parameters read from a database table, with the columns of its **Copy** button. Made for the export when its tab was not opened, so the `.java` and `.xml` files are read (and are in Code) even with **Also read…** unticked |
 | DB Tables | The table rows of DB Config the parameters were looked for with (DB Name, DB Country, DB Table, Reference column, Value column, Java call) |
 | Code | The text of each file read: File path, Part, Lines, Text. A file longer than 30,000 characters takes several rows (Part *1 of 3* …), as an Excel cell holds at most 32,767 |

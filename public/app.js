@@ -1100,7 +1100,7 @@ $('export-go').addEventListener('click', async () => {
       done.push(`${name} (${bytes.length < 1048576 ? `${Math.max(1, Math.round(bytes.length / 1024))} KB` : `${(bytes.length / 1048576).toFixed(1)} MB`})`);
     }
     if (back && back !== repoScan) openScan(back);
-    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, API File, Controller, the layers (Endpoint to Templates), Util, DB Config, DB Tables and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
+    say(`Exported ${done.join(', ')}${job.stop ? '; stopped before the others' : ''}. Each has the sheets Summary, Folders, Controller, API File, the layers (Endpoint to Templates), Util, DB Config, DB Tables and Code. Load them in Settings › Offline copy when Bitbucket is down.`);
   } catch (err) {
     say(`Export failed: ${err.message}`, true);
   } finally {
@@ -1117,8 +1117,8 @@ async function listsIdle() {
 function repoTables(scan) {
   return [
     { name: 'Folders', about: 'Every file, with its country (a folder named after one), its nature (Settings › File natures), the lists it is in, and Check', rows: folderTable(scan.files) },
+    { name: 'Controller', about: 'The methods of the Controller files, with their Command handler and Command file', rows: controllerFileList.table() },
     { name: 'API File', about: 'The methods of the API files', rows: apiFileList.table() },
-    { name: 'Controller', about: 'The methods of the Controller files, with their Command handler', rows: controllerFileList.table() },
     ...layerLists.filter(l => l.def.group === 'endpoints').map(l => ({ name: l.def.label, about: `Endpoints › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     ...layerLists.filter(l => l.def.group === 'components').map(l => ({ name: l.def.label, about: `Components › ${l.def.label}: ${l.def.about}`, rows: l.table() })),
     { name: 'Util', about: 'Components › Util: the classes of the Util list', rows: utilList.table() },
@@ -2334,7 +2334,9 @@ $('ep-panels').innerHTML = ofGroup('endpoints').map(layerPanel).join('');
 $('cm-subtabs').insertAdjacentHTML('afterbegin', ofGroup('components').map(layerTab).join(''));
 $('cm-panels').innerHTML = ofGroup('components').map(layerPanel).join('');
 const layerLists = LAYERS.map(layerList);
-innerTabs('ep-subtabs', 'eps-result', 'epSub', 'api');
+// Controller first (a new key: the choice saved when API File came first is not used).
+store.remove('epSub');
+innerTabs('ep-subtabs', 'eps-result', 'endpointsSub', 'controller');
 innerTabs('cm-subtabs', 'cm-result', 'cmSub', 'processing');
 // The count of Endpoints and Components: the counts on their sub-sub-tabs added up ("…" while one is reading).
 function groupCounts() {
