@@ -19,7 +19,7 @@ const DEFAULT = [
   'Docker=Dockerfile, Dockerfile.*, *.dockerfile, docker-compose*.yml, docker-compose*.yaml, .dockerignore',
   'Git=.gitignore, .gitattributes, .gitmodules',
   'Swagger=openapi*.yml, openapi*.yaml, openapi*.json, swagger*.yml, swagger*.yaml, swagger*.json',
-  '# By the end of the file name, in any folder (ServiceImpl before Service, DAOImpl before DAO)',
+  '# 1) By the end of the file name, in any folder (ServiceImpl before Service, DAOImpl before DAO)',
   'Controller=*Controller.java',
   'Api=*Api.java',
   'Validator=*Validator.java',
@@ -49,13 +49,44 @@ const DEFAULT = [
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
-  '# DAO starting a word anywhere in the name (TranDAOBase.java, OrderDaoBase.java), before the Data endings',
-  'DAO=*DAO*.java',
-  '# The classes that hold data, for the API or the database',
+  '# Data: the classes that hold data, for the API or the database',
   'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java',
-  '# Any other .java file with Command starting a word in its name (OrderCommandStep.java): Command',
+  '# 2) A name that no ending above fits: by a word in it, in the same order (PaymentControllerV2.java is a Controller, OrderDAOWrapper.java a DAO).',
+  '#    The word must start with a capital and end there, at a capital, a digit, _ or the end (Report.java has no Repo in it)',
+  'Test=*Test*.java, *Tests*.java, *IT*.java',
+  'Runner=*Runner*.java',
+  'Boot=*BootApplication*.java',
+  'Controller=*Controller*.java',
+  'Api=*Api*.java',
+  'Validator=*Validator*.java',
+  'Config=*Config*.java',
+  'Resolver=*Resolver*.java',
+  'DAOImpl=*DAOImpl*.java',
+  'DAO=*DAO*.java',
+  'Mapper=*Mapper*.java',
+  'Repo=*Repo*.java',
   'Command=*Command*.java',
-  '# Only then by folder: a file that no name rule above fits, by the folder it is in or one of the folders above it (the nearest wins)',
+  'ServiceImpl=*ServiceImpl*.java',
+  'Service=*Service*.java',
+  'Utils=*Utils*.java',
+  'Utils=*Util*.java',
+  'Publisher=*Publisher*.java',
+  'Generator=*Generator*.java',
+  'Processor=*Processor*.java',
+  'Exception=*Exception*.java',
+  'Setup=*Setup*.java',
+  'Handler=*Handler*.java',
+  'Builder=*Builder*.java',
+  'Template=*Template*.java',
+  'Endpoint=*Endpoint*.java',
+  'Router=*Router*.java',
+  'Constants=*Constants*.java',
+  'Constant=*Constant*.java',
+  'Integration=*Client*.java',
+  'Repo=*Repository*.java',
+  'Config=*Properties*.java',
+  'Data=*Details*.java, *Detail*.java, *Dtl*.java, *Dto*.java, *Enum*.java, *Request*.java, *RequestBody*.java, *Req*.java, *Response*.java, *ResponseBody*.java, *Res*.java, *Info*.java, *Information*.java, *VO*.java, *Entity*.java, *Feature*.java, *Group*.java, *Base*.java',
+  '# 3) Only then by folder: a file that no name rule above fits, by the folder it is in or one of the folders above it (the nearest wins)',
   'CI=.github/workflows/*.yml, .github/workflows/*.yaml',
   'Swagger=api/**/*.yml, api/**/*.yaml',
   'Liquibase=db/changelog/**/*.xml, db/changelog/**/*.yml, db/changelog/**/*.yaml, db/changelog/**/*.sql',
@@ -113,8 +144,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '7f42e497';
+const DEFAULT_HASH = '3537475a';
 const OLD_DEFAULTS = new Set([
+  '7f42e497',
   'c07b6c00',
   '813b22c3',
   '51d8bdea',
@@ -153,9 +185,24 @@ const glob = text => text.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\
 
 // A file name pattern as a test. Upper or lower case alike, except that an ending written with a capital first
 // letter (*Base.java) must start a word there: OrderBase.java and KnowledgeBase.java fit, Database.java does not.
-// The same for *DAO*.java: DAO must start a word somewhere (TranDAOBase, TranDaoBase), not Bandaoxx.
+// A word in the name, *DAO*.java: DAO must be a whole word there, starting with a capital and ending at a capital, a
+// digit, _ or the end of the name (OrderDAOWrapper, OrderDaoV2, not Bandaoxx; *Repo*.java does not fit Report.java).
 function nameTest(text) {
   const rx = new RegExp(`^${glob(text)}$`, 'i');
+  const word = /^\*([A-Z][A-Za-z0-9]*)\*(\.\w+)$/.exec(text);
+  if (word) {
+    const w = word[1].toLowerCase(), ext = word[2].toLowerCase();
+    return name => {
+      if (!name.toLowerCase().endsWith(ext)) return false;
+      const base = name.slice(0, -ext.length);
+      for (let i = 0; i + w.length <= base.length; i++) {
+        if (!/[A-Z]/.test(base[i]) || base.slice(i, i + w.length).toLowerCase() !== w) continue;
+        const next = base[i + w.length];
+        if (next === undefined || /[A-Z0-9_]/.test(next)) return true;
+      }
+      return false;
+    };
+  }
   if (!/^\*[A-Z]/.test(text)) return name => rx.test(name);
   const rest = new RegExp(`^${glob(text.slice(1))}$`, 'i');
   return name => {
