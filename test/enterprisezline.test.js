@@ -2488,3 +2488,22 @@ test('a Controller handler\'s Validator: its validator folder first, then any va
   const codes = C.parseCodes('sg=Singapore').codes;
   assert.deepStrictEqual(handlerFile([own, sg], ctl, 'PayValidator', p => C.folderRank(p, 'SG', codes), 'validator'), { file: sg });
 });
+
+test('a @Component name written as a constant is resolved: in the class, bare, or in another class', async () => {
+  const { createMapper } = require('../public/shared/mappings');
+  const { componentTypes } = require('../public/shared/java');
+  const P = 'src/main/java/com/demo/';
+  const files = {
+    [`${P}validator/RefundValidator.java`]: 'package com.demo.validator;\n@Component(RefundValidator.BEAN_ID)\npublic class RefundValidator extends BaseCheck {\n  public static final String BEAN_ID = "refund.validator";\n}',
+    [`${P}impl/RefundCommand.java`]: 'package com.demo.impl;\nimport com.demo.BeanIds;\n@Component(BeanIds.REFUND)\npublic class RefundCommand {}',
+    [`${P}impl/BareCommand.java`]: 'package com.demo.impl;\n@Component(BEAN_ID)\npublic class BareCommand { static final String BEAN_ID = "bare"; }',
+    [`${P}BeanIds.java`]: 'package com.demo;\npublic final class BeanIds { public static final String REFUND = "refund.command"; }',
+  };
+  // Without the mapper the name stays a constant (the Controller list then reads the file again with it).
+  assert.match(componentTypes(files[`${P}validator/RefundValidator.java`])[0].component.name, /^\$\{/);
+  const mapper = createMapper({ files: Object.keys(files), read: async p => files[p] ?? null });
+  const names = async f => (await mapper.componentsOf(f)).map(r => r.component && r.component.name);
+  assert.deepStrictEqual(await names(`${P}validator/RefundValidator.java`), ['refund.validator']);
+  assert.deepStrictEqual(await names(`${P}impl/RefundCommand.java`), ['refund.command']);
+  assert.deepStrictEqual(await names(`${P}impl/BareCommand.java`), ['bare']);
+});

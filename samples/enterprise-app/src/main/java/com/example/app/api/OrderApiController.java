@@ -16,8 +16,9 @@ public class OrderApiController {
         return body;
     }
 
-    // No bean of this name: the file named OrderCheckProcessor.java.
-    @CommandHandler(command = "OrderCheckProcessor")
+    // No bean of this name: the file named OrderCheckProcessor.java. The validator is the bean named by a constant
+    // (OrderCheckValidator.BEAN_ID), so it cannot be found by its name as a class.
+    @CommandHandler(command = "OrderCheckProcessor", validator = "orders.check.validator")
     @PostMapping("/check")
     public String check(@RequestBody String body) {
         return body;

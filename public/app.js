@@ -1494,15 +1494,24 @@ function beanIndex(scan, conn) {
   scan.beans = (async () => {
     const out = new Map();
     const queue = files.slice(0, MAX_LIST_FILES);
+    // A name written as a constant, @Component(RefundValidator.BEAN_ID), @Component(BEAN_ID) or @Component(BeanIds.REFUND), is
+    // looked up by the mapper: in the class itself, or in the class the constant is in (also another file of the repository).
+    const mapper = Mappings.createMapper({ files: scan.names, read: async p => { const r = await readNamed(scan, p, conn); return r.error ? null : r.content; } });
+    const unresolved = name => /\$\{/.test(name);
     await Promise.all(Array.from({ length: Math.min(LIST_PARALLEL, queue.length) }, async () => {
       while (queue.length) {
         const file = queue.shift();
         const res = await readNamed(scan, file, conn);
         if (res.error) continue;
-        for (const t of Java.componentTypes(res.content)) {
-          if (!t.component) continue;
+        let types = Java.componentTypes(res.content).filter(t => t.component).map(t => ({ cls: t.qualified, component: t.component }));
+        if (types.some(t => unresolved(t.component.name))) {
+          const rows = await mapper.componentsOf(file);
+          if (rows) types = rows.filter(r => r.component).map(r => ({ cls: r.cls, component: r.component }));
+        }
+        for (const t of types) {
+          if (unresolved(t.component.name)) continue;  // a constant that is nowhere in the repository
           if (!out.has(t.component.name)) out.set(t.component.name, []);
-          out.get(t.component.name).push({ file, cls: t.qualified, explicit: t.component.explicit });
+          out.get(t.component.name).push({ file, cls: t.cls, explicit: t.component.explicit });
         }
       }
     }));
