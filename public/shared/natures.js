@@ -34,10 +34,7 @@ const DEFAULT = [
   'DAOImpl=*DAOImpl.java',
   'DAO=*DAO.java',
   'Mapper=*Mapper.java',
-  'Model=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java',
-  'Entity[Feature]=*Feature.java',
-  'Entity[Group]=*Group.java',
-  'Entity[Base]=*Base.java',
+  'Data=*Details.java, *Detail.java, *Dtl.java, *Dto.java, *Enum.java, *Request.java, *RequestBody.java, *Req.java, *Response.java, *ResponseBody.java, *Res.java, *Info.java, *Information.java, *VO.java, *Entity.java, *Feature.java, *Group.java, *Base.java',
   'Repo=*Repo.java',
   'Command=*Command.java',
   'ServiceImpl=*ServiceImpl.java',
@@ -53,20 +50,17 @@ const DEFAULT = [
   'Builder=*Builder.java',
   'Template=*Template.java',
   'Endpoint=*Endpoint.java',
-  'Entity[NA]=*Entity.java',
   'Constants=*Constants.java',
   'Constant=*Constant.java',
   'Integration=*Client.java',
   'Repo=*Repository.java',
   'Config=*Properties.java',
-  '# Any other .java file under a folder vo (any depth): Model',
-  'Model=vo/**/*.java',
-  '# Any other .java file under a folder model (any depth, also its subfolders): Model[NA]',
-  'Model[NA]=model/**/*.java',
+  '# Any other .java file under a folder vo, model (also its subfolders) or entity/entities (any depth): Data',
+  'Data=vo/**/*.java',
+  'Data=model/**/*.java',
+  'Data=entity/**/*.java, entities/**/*.java',
   '# Any other .java file under a folder dao (any depth): DAO',
   'DAO=dao/**/*.java',
-  '# Any other .java file under a folder entity or entities (any depth): Entity[NA]',
-  'Entity[NA]=entity/**/*.java, entities/**/*.java',
   '# Any other .java file under a folder util or utils (any depth): Utils[NA]',
   'Utils[NA]=util/**/*.java, utils/**/*.java',
   '# MyBatis mapper XML: an .xml file under a folder mapper (any depth)',
@@ -98,8 +92,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '0c108bf3';
+const DEFAULT_HASH = 'd0a3e333';
 const OLD_DEFAULTS = new Set([
+  '0c108bf3',
   '5a595c6a',
   '5fa91df2',
   'ce7859de',
