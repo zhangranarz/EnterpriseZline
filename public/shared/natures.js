@@ -63,6 +63,8 @@ const DEFAULT = [
   'Config=config/**/*.java, configuration/**/*.java',
   '# Any other .java file under a folder constants or constant (any depth, also its subfolders): Constants',
   'Constants=constants/**/*.java, constant/**/*.java',
+  '# Any other .java file under a folder listener or listeners (any depth, also its subfolders): Listener',
+  'Listener=listener/**/*.java, listeners/**/*.java',
   '# A .java file ending in Helper under a folder mapper (any depth): Mapper[Helper]',
   'Mapper[Helper]=mapper/**/*Helper.java',
   '# Any other .java file under a folder vo, model (also its subfolders) or entity/entities (any depth): Data',
@@ -102,8 +104,9 @@ const DEFAULT = [
 
 // Saved rules that are only an older copy of the usual rules are replaced by the current ones (isOldDefault). The hashes
 // (hashOf) of every earlier DEFAULT; when DEFAULT changes, move DEFAULT_HASH here and set it to the new one (a test checks it).
-const DEFAULT_HASH = '51b81f62';
+const DEFAULT_HASH = '51d8bdea';
 const OLD_DEFAULTS = new Set([
+  '51b81f62',
   '96f785d3',
   'cc886565',
   'b5bef96f',
