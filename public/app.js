@@ -534,8 +534,9 @@ const parts = [
   // Each has its own Path: the interface and the class implementing it can be in different folders.
   // The Command File is its third row (it was a box of its own): in another repository (a base) it is tagged with it (from).
   new Part('apictl', 'APIController', [
-    { key: 'api', title: 'API File', label: 'API', placeholder: 'CustomerPortfolioApi', pathPlaceholder: 'src/main/java/…' },
+    // On screen: the Controller File first, then the API File it implements and the Command File it hands over to.
     { key: 'controller', title: 'Controller File', label: 'Controller', placeholder: 'CustomerPortfolioController', pathPlaceholder: 'src/main/java/…' },
+    { key: 'api', title: 'API File', label: 'API', placeholder: 'CustomerPortfolioApi', pathPlaceholder: 'src/main/java/…' },
     { key: 'command', title: 'Command File', label: 'Command', placeholder: 'CustomerPortfolioCommand', pathPlaceholder: 'src/main/java/…' },
   ], { ownPath: true }),
   // The Repository tab: which repository to scan (no files; Path is an optional folder).

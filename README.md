@@ -58,17 +58,17 @@ Instead of typing Bitbucket details, keep them in an Excel sheet. The first shee
 One row per repository. An empty **Bitbucket URL** or **Project key** cell means "same as the row above", so you only need to write them once (merged cells work too). **Download** in Settings gives you a template CSV to start from.
 
 1. In the **⚙ Settings** tab, click **Load** and choose the `.xlsx` (or `.csv`) file. It is read in your browser only, and remembered there until you click **Forget**. The **Bitbucket URL** is filled in from it (a dropdown if the sheet has several; **Other URL…** to type one).
-2. In the **Enterprise Trace** tab, type the **API method** (`processSubmitApi`, also `processSubmitApi()` or `PaymentApi.processSubmitApi`) or an **API path** (anything with a `/`: `/spl/orders/submit`, or a whole URL; see *API path* below). The **APIController** box can stay empty: Pull fills it in (see below); or fill it in yourself. It sits in one **Files** section that you can **Hide** (and **Expand** again) from its heading, remembered in the browser; hidden, the heading lists the files filled in, and Pull opens it again if a file is missing. It has URL, Project and Repository, then a row each for **API File**, **Controller File** and **Command File**, each with its own **Path**, File and Extension (the Command had a box of its own before: a Command File saved there moves into its row, once). A file Pull finds in another repository (a base) is tagged with that repository's name in its row, e.g. *Command File `spl-core`*, and pulled from there:
+2. In the **Enterprise Trace** tab, type the **API method** (`processSubmitApi`, also `processSubmitApi()` or `PaymentApi.processSubmitApi`) or an **API path** (anything with a `/`: `/spl/orders/submit`, or a whole URL; see *API path* below). The **APIController** box can stay empty: Pull fills it in (see below); or fill it in yourself. It sits in one **Files** section that you can **Hide** (and **Expand** again) from its heading, remembered in the browser; hidden, the heading lists the files filled in, and Pull opens it again if a file is missing. It has URL, Project and Repository, then a row each for **Controller File**, **API File** and **Command File** (in this order), each with its own **Path**, File and Extension (the Command had a box of its own before: a Command File saved there moves into its row, once). A file Pull finds in another repository (a base) is tagged with that repository's name in its row, e.g. *Command File `spl-core`*, and pulled from there:
 
    | Part | Input |
    |---|---|
    | URL | the Bitbucket URL, filled in from Settings |
    | Project, Repository | dropdowns from the sheet, Repository narrowed by Project; **Other…** to type a value (plain text boxes without a sheet) |
    | Path | text |
-   | API File / Controller File / Command File | the file name, text |
+   | Controller File / API File / Command File | the file name, text |
    | Extension | dropdown: `.java` (default), `.xml`, `.properties`, `.yml`, `.yaml`, `.json`, `.sql`, `.wsdl`, `.xsd`, `.kt`, `.groovy`, `.gradle`, `.jsp`, `.txt`, *(no extension)*, or **Other…** to type one; added unless File already ends with it |
 
-3. Each file's joined Bitbucket URL updates as you change the parts: at the end of each file's row (API File, Controller File, Command File) in the APIController box. You can edit it before pulling:
+3. Each file's joined Bitbucket URL updates as you change the parts: at the end of each file's row (Controller File, API File, Command File) in the APIController box. You can edit it before pulling:
    `URL /projects/ Project /repos/ Repository /browse/ Path / File Extension`
 
    The **Command File** row can stay empty when the Controller method carries `@CommandHandler(command = "…")` or `@MultipartHandler(handler = "…")`: the Command file is then found and pulled by itself, and the row is filled in with it (see below).
