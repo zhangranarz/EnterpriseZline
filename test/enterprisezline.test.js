@@ -2414,8 +2414,45 @@ public class OrderService extends Base<String> implements OrderApi, Serializable
   assert.deepEqual(c.methods.map(m => `${m.name}@${m.line}`), ['place@11', 'helper@12']);
   assert.deepEqual(c.methods[0].params.map(p => `${p.type} ${p.name}`), ['OrderRequest req', 'String id']);
   assert.equal(c.ctors.length, 1);
-  assert.deepEqual(c.uses, ['PaymentClient', 'OrderDao', 'Mapper']);
+  // The constructor's parameters first, then the fields (orderDao: set by the constructor, once).
+  assert.deepEqual(c.uses, ['OrderDao', 'Mapper', 'PaymentClient']);
   assert.deepEqual(Layers.constantsOf(c).map(x => `${x.name}=${x.value}`), ['NAME="a{b}"']);
+});
+
+test('layers: the beans a class is given, as Spring does it (generics, final fields, setters, the constructor Spring calls, @Qualifier)', () => {
+  const Layers = require('../public/shared/layers');
+  const of = src => Layers.javaClass(`package a;\n@Service\npublic class X {\n${src}\n}`).injects.map(x => `${x.via} ${x.type}${x.many ? '*' : ''}${x.qualifier ? ' @' + x.qualifier : ''}`);
+  // A final field with a value is the class's own; one without is set by the constructor (Lombok's too).
+  assert.deepEqual(of('private final ObjectMapper mapper = new ObjectMapper();\nprivate final OrderDao orderDao;\nprivate static final Logger log = null;'), ['field OrderDao']);
+  // Inside generics and arrays: every bean of the type (*), or the one wrapped.
+  assert.deepEqual(of('@Autowired private List<PaymentHandler> handlers;\n@Autowired private Map<String, Rule> rules;\n@Autowired private Check[] checks;\n@Autowired private Optional<AuditService> audit;\n@Autowired private ObjectProvider<MailClient> mail;\n@Autowired private List<String> names;'),
+    ['field PaymentHandler*', 'field Rule*', 'field Check*', 'field AuditService', 'field MailClient']);
+  // @Qualifier, @Resource(name = …) and @Named, as written; @Value is no bean; a setter marked @Autowired is one.
+  assert.deepEqual(of('@Autowired @Qualifier(OrderService.BEAN_ID + "V1.1") private OrderService a;\n@Resource(name = "fastDao") private OrderDao b;\n@Value("${x}") private final String c;\n@Autowired public void setAudit(@Qualifier("auditV2") AuditService s) {}\n@Inject @Named("mailer") public void setMail(MailClient m) {}'),
+    ['field OrderService @OrderService.BEAN_ID + "V1.1"', 'field OrderDao @"fastDao"', 'setter AuditService @"auditV2"', 'setter MailClient @"mailer"']);
+  // The constructor Spring calls: the @Autowired one, else the only one; with one without parameters, that one (none here).
+  assert.deepEqual(of('public X(OrderDao d) {}\n@Autowired public X(OrderDao d, PayClient p) {}'), ['constructor OrderDao', 'constructor PayClient']);
+  assert.deepEqual(of('public X(OrderDao d) {}'), ['constructor OrderDao']);
+  assert.deepEqual(of('public X() {}\npublic X(OrderDao d) {}'), []);
+  assert.deepEqual(of('public X(OrderDao d) {}\npublic X(OrderDao d, PayClient p) {}'), ['constructor OrderDao', 'constructor PayClient']);
+  assert.deepEqual(Layers.javaClass('package a;\npublic interface Y { OrderDao dao(); }').injects, []);
+});
+
+test('Service list: the bean name from the interface\'s constants, and the parents of each class (the demo OrderService)', async () => {
+  const M = require('../public/shared/mappings');
+  const base = 'enterprise-app/src/main/java/com/example/app/';
+  const paths = ['service/OrderService.java', 'service/impl/OrderServiceImpl.java', 'service/impl/OrderServiceV11Impl.java', 'processing/vn/VnOrderCommand.java'].map(p => base + p);
+  const m = M.createMapper({ files: paths, read: async p => sample(p) });
+  const [iface, impl, v11, vn] = await Promise.all(paths.map(p => m.serviceOf(p)));
+  assert.deepEqual(iface.constants.map(c => `${c.name}=${c.value}`), ['BEAN_ID=orderService', 'BEAN_ID_1=orderQueryService']);
+  assert.equal(impl.component.name, 'orderService');
+  assert.equal(v11.component.name, 'orderServiceV1.1');
+  assert.deepEqual(v11.parents.map(p => `${p.cls} ${p.kind}`), ['OrderServiceImpl class', 'OrderService interface']);
+  assert.equal(vn.component.name, 'vnOrderCommand');
+  // A @Qualifier written with the constant: the bean it names.
+  assert.equal(await m.valueIn(paths[3], 'OrderService.BEAN_ID + "V1.1"'), 'orderServiceV1.1');
+  const L = require('../public/shared/layers');
+  assert.deepEqual(L.javaClass(sample(paths[3])).injects.map(x => `${x.via} ${x.type} ${x.name} @${x.qualifier}`), ['constructor OrderService orderService @OrderService.BEAN_ID + "V1.1"']);
 });
 
 test('DB Config: the parameters read from a database table, by the Java call and by the SQL', () => {

@@ -1,7 +1,9 @@
 // Demo file for EnterpriseZline; not real code.
 package com.example.app.service.impl;
 
-@Service
+import com.example.app.service.OrderService;
+
+@Service(OrderService.BEAN_ID)
 @Transactional
 public class OrderServiceImpl implements OrderService {
     private final OrderDao orderDao;

@@ -307,6 +307,37 @@ function createMapper({ files, read }) {
     return rows;
   }
 
+  // ---- Service list: a service class, its interface and the bean name it is given ----
+
+  // The file's main type (public, else the first): { cls, kind, component, parents, constants }; null when it can't be read.
+  // component: as componentTypes gives it, constants read also from other files (@Service(OrderService.BEAN_ID + "V1.1")).
+  // parents: the parent types in the repository, nearest first ([{ path, cls, kind }]); constants: the type's own String
+  // constants with their values ([{ name, value, expr }], a part that can't be found stays as ${name}).
+  async function serviceOf(path) {
+    const file = await parse(path);
+    if (!file) return null;
+    const types = await evaluate(c => Java.componentTypes(file.src, c), file);
+    const top = types.filter(t => t.qualified === t.name);
+    const main = top.find(t => t.isPublic) || top[0];
+    if (!main) return null;
+    const type = file.types.find(t => t.qualified === main.qualified);
+    const parents = type ? (await parentsOf({ file, type })).map(p => ({ path: p.file.path, cls: p.type.qualified, kind: p.type.kind })) : [];
+    const constants = [];
+    for (const f of file.fields.filter(x => x.type === main.qualified)) {
+      constants.push({ name: f.name, expr: f.expr, value: await evaluate(c => Java.textOf(f.expr, n => c(n, f.type)), file, [`${path}#${f.type}#${f.name}`]) });
+    }
+    return { cls: main.qualified, kind: main.kind, component: main.component, parents, constants };
+  }
+  // The text of an expression written in a file (a @Qualifier's), constants read as in its main type: OrderService.BEAN_ID + "V1.1"
+  // -> orderServiceV1.1. null when the file can't be read.
+  async function valueIn(path, expr) {
+    const file = await parse(path);
+    if (!file) return null;
+    const top = file.types.filter(t => t.qualified === t.name);
+    const main = (top[0] || {}).qualified || '';
+    return evaluate(c => Java.textOf(expr, n => c(n, main)), file);
+  }
+
   // ---- The API interface and the Controller behind an Endpoint ----
 
   const idOf = ref => `${ref.file.path}#${ref.type.qualified}`;
@@ -446,7 +477,7 @@ function createMapper({ files, read }) {
     });
   }
 
-  return { rowsOf, merge, componentsOf, controllerMethods, behindEndpoint };
+  return { rowsOf, merge, componentsOf, serviceOf, valueIn, controllerMethods, behindEndpoint };
 }
 
 const api = { createMapper };

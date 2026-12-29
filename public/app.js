@@ -2087,8 +2087,220 @@ const fileCells = (r, line) => `<td>${lineLink(r, line, r.file.split('/').pop())
 const fileCols = r => [r.file.split('/').pop(), plainPath(r.file).split('/').slice(0, -1).join('/')];
 // The bean name of the class a list row is for (@Component("…"), @Service, @Named, …): { name, explicit } or null.
 const componentOfClass = (info, text) => { const t = Java.componentTypes(text).find(x => x.qualified === info.name); return t && t.component ? { name: t.component.name, explicit: t.component.explicit } : null; };
-// The usual row of a class: name, type, and what read() adds.
-const classRow = (info, extra = {}) => ({ name: info.name, fqcn: fqcnOf(info), type: typeOf(info), line: info.line, ...extra });
+// The usual row of a class: name, type, and what read() adds. kind, impl and ext (simple names), inject (Layers' injects, each
+// given its bean below) and primary (@Primary) are for the Uses column.
+const classRow = (info, extra = {}) => ({ name: info.name, fqcn: fqcnOf(info), type: typeOf(info), line: info.line, kind: info.kind,
+  impl: info.implements.map(Layers.simpleType), ext: info.extends.map(Layers.simpleType), inject: info.injects || [],
+  primary: info.annotations.some(a => a.name === 'Primary'), ...extra });
+// The bean name of a class as written: @Service(OrderService.BEAN_ID + "V1.1") -> OrderService.BEAN_ID + "V1.1"; '' for none.
+const beanExprOf = info => {
+  const a = info.annotations.find(x => /^(Service|Component|Named|Repository)$/.test(x.name));
+  if (!a || !a.args) return '';
+  const m = a.args.match(/^\s*value\s*=\s*([\s\S]+)$/);
+  return (m ? m[1] : a.args).trim();
+};
+// One mapper (shared/mappings.js) per scan, for what needs other files: constants, parent types.
+function mapperOf(scan, conn) {
+  if (!scan.mapper) scan.mapper = Mappings.createMapper({ files: scan.names, read: async p => { const r = await readNamed(scan, p, conn); return r.error ? null : r.content; } });
+  return scan.mapper;
+}
+const hasUnknown = name => /\$\{/.test(String(name || ''));
+const lineHash = line => (line ? (Loc.isCloud(repoScan.cfg) ? '#lines-' : '#') + line : '');
+
+// ---- Service list: each interface with the classes that implement it under it ----
+// A class is under the nearest interface among its parent types (OrderServiceV11Impl extends OrderServiceImpl implements
+// OrderService: under OrderService), one of this list first; an interface in another folder (or a base) is read and added,
+// tagged "other folder". The bean names are read with the interface's constants (@Service(OrderService.BEAN_ID + "V1.1")),
+// the classes under an interface in the order of the constant they use (BEAN_ID, then BEAN_ID_1), then by bean name
+// (orderService, orderServiceV1.1, orderServiceV1.2, orderServiceV2). Also: what a class inherits from its parent classes,
+// a bean name two classes have ("same name"), a bean-name constant no class uses ("no class").
+async function groupServices(rows, scan, conn) {
+  const mapper = mapperOf(scan, conn);
+  const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  const facts = new Map();
+  const queue = [...new Set(rows.map(r => r.file))];
+  await Promise.all(Array.from({ length: Math.min(LIST_PARALLEL, queue.length) }, async () => {
+    while (queue.length) { const f = queue.shift(); facts.set(f, await mapper.serviceOf(f).catch(() => null)); }
+  }));
+  const readInfo = async path => { const res = await readNamed(scan, path, conn); return res.error ? null : Layers.javaClass(res.content); };
+  const inList = new Map(rows.map(r => [r.file, r]));
+  const headers = new Map();
+  for (const r of rows) {
+    const f = facts.get(r.file);
+    if (!f) continue;
+    if (f.component && (!r.component || hasUnknown(r.component.name))) r.component = { name: f.component.name, explicit: f.component.explicit };
+    r.parents = f.parents;
+    if (r.kind === 'interface') { r.constants = f.constants; headers.set(r.file, r); }
+  }
+  const headerOf = new Map();
+  for (const r of rows) {
+    if (r.kind === 'interface' || !r.parents) continue;
+    const ifaces = r.parents.filter(p => p.kind === 'interface');
+    const p = ifaces.find(x => inList.has(x.path)) || ifaces.find(x => /Service$/.test(x.cls)) || ifaces[0];
+    if (!p) continue;
+    let h = headers.get(p.path);
+    if (!h) {
+      const info = await readInfo(p.path);
+      if (!info) continue;
+      const f = await mapper.serviceOf(p.path).catch(() => null);
+      h = { ...classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses }), file: p.path, browse: browseUrlOf(scan, p.path), elsewhere: true,
+        constants: f ? f.constants : [], parents: f ? f.parents : [] };
+      headers.set(p.path, h);
+    }
+    (h.members = h.members || []).push(r);
+    r.under = h.name;
+    headerOf.set(r, h);
+  }
+  // What a class inherits: the methods of its parent classes it doesn't have itself, nearest first.
+  const sigsOf = new Map(rows.map(r => [r.file, r.methods]));
+  for (const r of rows) {
+    if (r.kind === 'interface' || !r.parents) continue;
+    const own = new Set(r.methods);
+    r.inherits = [];
+    for (const p of r.parents.filter(x => x.kind === 'class')) {
+      if (!sigsOf.has(p.path)) { const info = await readInfo(p.path); sigsOf.set(p.path, info ? methodsOf(info).map(sig) : []); }
+      const got = sigsOf.get(p.path).filter(s => !own.has(s));
+      got.forEach(s => own.add(s));
+      if (got.length) r.inherits.push({ from: p.cls, sigs: got });
+    }
+  }
+  // The constant a class's bean name starts from (its index in the interface), the order under the interface.
+  const constantAt = (h, r) => {
+    const i = (h.constants || []).findIndex(c => r.beanExpr && new RegExp(`(^|[^\\w$])${c.name}(?![\\w$])`).test(r.beanExpr));
+    return i < 0 ? (h.constants || []).findIndex(c => r.component && c.value === r.component.name) : i;
+  };
+  const beanOf = r => (r.component ? r.component.name : '');
+  for (const h of headers.values()) {
+    const members = h.members || [];
+    members.sort((a, b) => ((constantAt(h, a) + 1 || 1e6) - (constantAt(h, b) + 1 || 1e6)) || byText(beanOf(a), beanOf(b)) || byText(a.name, b.name));
+    h.beanConstants = (h.constants || []).filter(c => /BEAN/i.test(c.name) || members.some(m => beanOf(m) === c.value))
+      .map(c => ({ ...c, used: members.some(m => beanOf(m) === c.value || constantAt(h, m) === h.constants.indexOf(c)) }));
+  }
+  // A bean name two classes have.
+  const named = new Map();
+  for (const r of rows) if (r.kind !== 'interface' && r.component && !hasUnknown(r.component.name)) named.set(r.component.name, [...(named.get(r.component.name) || []), r]);
+  for (const list of named.values()) if (list.length > 1) for (const r of list) r.clash = list.filter(x => x !== r).map(x => plainPath(x.file));
+  // The order: an interface and the classes under it where the interface is (or its first class, for one in another folder).
+  const out = [];
+  const done = new Set();
+  const emit = h => { if (done.has(h)) return; done.add(h); out.push(h); for (const m of h.members || []) if (!done.has(m)) { done.add(m); out.push(m); } };
+  for (const r of rows) {
+    if (done.has(r)) continue;
+    if (headerOf.has(r)) emit(headerOf.get(r));
+    else if (r.members) emit(r);
+    else { done.add(r); out.push(r); }
+  }
+  return out;
+}
+const serviceClassCell = r => (r.under ? `<span class="sv-member"><span class="sv-branch" aria-hidden="true">└</span> ${classCell(r)}</span>` : classCell(r)) +
+  (r.elsewhere ? ' <span class="rf-tag" title="Not in this list\'s folders: read for the classes that implement it">other folder</span>' : '');
+const beanConstantsOf = r => r.beanConstants || (r.constants || []).filter(c => /BEAN/i.test(c.name));
+const CLASH_NOTE = 'Spring fails at start-up when both are in one build, unless profiles (or country folders) keep them apart.';
+function beanCell(r) {
+  if (r.kind === 'interface') {
+    const list = beanConstantsOf(r);
+    if (!list.length) return noValue('No bean-name constant in this interface (a String constant named …BEAN…)');
+    return list.map(c => `<div><code>${esc(c.name)}</code> = <code>${esc(c.value)}</code>${c.used === false ? ' <span class="rf-tag warn" title="No class of this list is given this bean name">no class</span>' : ''}</div>`).join('');
+  }
+  if (!r.component) return noValue('No @Service, @Component or @Named');
+  const literal = r.beanExpr === JSON.stringify(r.component.name);
+  return `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}` +
+    (hasUnknown(r.component.name) ? ' <span class="rf-tag warn" title="A constant in it is not in this repository (nor its bases)">constant not found</span>' : '') +
+    (r.primary ? ' <span class="rf-tag">@Primary</span>' : '') +
+    (r.clash ? ` <span class="rf-tag warn" title="${esc(`Also the bean name of ${r.clash.join(', ')}. ${CLASH_NOTE}`)}">same name</span>` : '') +
+    (r.beanExpr && !literal ? `<div><small><code>${esc(r.beanExpr)}</code></small></div>` : '');
+}
+function beanText(r) {
+  if (r.kind === 'interface') return beanConstantsOf(r).map(c => `${c.name} = ${c.value}${c.used === false ? ' (no class)' : ''}`).join('; ');
+  if (!r.component) return '';
+  return r.component.name + (r.component.explicit ? '' : ' (default)') + (r.beanExpr && r.beanExpr !== JSON.stringify(r.component.name) ? ` (${r.beanExpr})` : '') +
+    (r.primary ? ' @Primary' : '') + (r.clash ? ` (same name as ${r.clash.join(', ')})` : '');
+}
+function inheritsNote(r) {
+  if (!r.inherits || !r.inherits.length) return '';
+  return `<div><small>${r.inherits.map(h => `inherits ${h.sigs.length <= 3 ? h.sigs.map(s => `<code>${esc(s)}</code>`).join(', ') : `<span title="${esc(h.sigs.join(', '))}">${h.sigs.length} methods</span>`} from <code>${esc(h.from)}</code>`).join('; ')}</small></div>`;
+}
+
+// ---- Uses: the beans a class is given (Layers' injects), each a link to its file, with the list it is in, and the class Spring
+// gives (→): the one whose bean name the @Qualifier (or @Resource name, @Named) gives, constants read; else the @Primary one; else the
+// one whose bean name is the field's (or parameter's) name; else the only one. The classes of an interface: those under it in
+// the Service list, else the classes of the lists that implement or extend it. Only the lists made so far are looked in; a
+// type in none of them, by its file name in the repository (when it has one such file). ----
+let usesVersion = 0;
+let usesIdx = null;
+function usesIndex() {
+  if (usesIdx && usesIdx.version === usesVersion && usesIdx.scan === repoScan) return usesIdx;
+  const byName = new Map(), impls = new Map(), files = new Map();
+  for (const l of layerLists) for (const r of l.rows) {
+    if (!r.file || !r.name || !r.kind) continue;
+    if (!byName.has(r.name) || (r.members && !byName.get(r.name).row.members)) byName.set(r.name, { row: r, list: l.def.label });
+    if (r.kind !== 'interface') for (const t of [...(r.impl || []), ...(r.ext || [])]) impls.set(t, [...(impls.get(t) || []), r]);
+  }
+  for (const p of (repoScan && repoScan.names) || []) {
+    if (!/\.java$/i.test(p)) continue;
+    const n = p.split('/').pop().slice(0, -5);
+    files.set(n, [...(files.get(n) || []), p]);
+  }
+  return (usesIdx = { version: usesVersion, scan: repoScan, byName, impls, files });
+}
+const springName = r => (r.component ? r.component.name : r.name[0].toLowerCase() + r.name.slice(1));
+function usesOf(r) {
+  const out = [];
+  const seen = new Set();
+  const list = r.inject && r.inject.length ? r.inject : (r.uses || []).map(type => ({ type }));
+  for (const x of list) {
+    const key = `${x.type}|${x.bean || x.qualifier || ''}|${x.many ? 1 : 0}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...x, ...beanTarget(x) });
+  }
+  return out;
+}
+function beanTarget(x) {
+  if (!repoScan) return {};
+  const idx = usesIndex();
+  const hit = idx.byName.get(x.type);
+  const paths = idx.files.get(x.type) || [];
+  const at = hit ? { file: hit.row.file, line: hit.row.line, list: hit.list } : paths.length === 1 ? { file: paths[0], line: 0, list: '' } : null;
+  const members = hit && hit.row.members ? hit.row.members : (idx.impls.get(x.type) || []);
+  if (x.many) return { at, all: members.length };
+  if (!members.length) return { at };
+  if (x.qualifier) {
+    if (hasUnknown(x.bean)) return { at, short: 'constant not found', note: `A constant in @Qualifier(${x.qualifier}) is not in this repository (nor its bases)` };
+    const to = members.find(m => springName(m) === x.bean);
+    return to ? { at, to } : { at, short: 'no such bean', note: `No class of the lists made so far is given the bean name ${x.bean}` };
+  }
+  if (members.length === 1) return { at, to: members[0] };
+  const to = members.find(m => m.primary) || members.find(m => springName(m) === x.name);
+  return to ? { at, to } : { at, short: `${members.length} classes`, note: `${members.map(m => m.name).join(', ')} all fit: Spring needs a @Qualifier or @Primary (or only one of them in the build)` };
+}
+function usesCell(r) {
+  const list = usesOf(r);
+  if (!list.length) return '<span class="none">—</span>';
+  const link = (file, line, inner) => `<a href="${esc(browseUrlOf(repoScan, file))}${lineHash(line)}" target="_blank" rel="noopener" title="${esc(plainPath(file))}">${inner}</a>`;
+  const one = u => `<div class="use">${u.at ? link(u.at.file, u.at.line, `<code>${esc(u.type)}</code>`) : `<code>${esc(u.type)}</code>`}` +
+    (u.at && u.at.list ? ` <span class="rf-tag" title="In the ${esc(u.at.list)} list">${esc(u.at.list)}</span>` : '') +
+    (u.qualifier ? ` <small title="${esc(`${u.via === 'field' ? 'Field' : u.via === 'setter' ? 'Setter' : 'Constructor'} ${u.name}: @Qualifier(${u.qualifier})`)}">@${esc(u.bean && !hasUnknown(u.bean) ? u.bean : u.qualifier)}</small>` : '') +
+    (u.to ? ` → ${link(u.to.file, u.to.line, `<code>${esc(u.to.name)}</code>`)}` : '') +
+    (u.many ? ` <small title="Every bean of this type (a List, Set, Map or array)">all${u.all ? ` ${u.all}` : ''}</small>` : '') +
+    (u.short ? ` <span class="rf-tag warn" title="${esc(u.note)}">${esc(u.short)}</span>` : '') + '</div>';
+  const more = list.length - MAX_SHOWN;
+  return list.slice(0, MAX_SHOWN).map(one).join('') + (more > 0 ? `<small title="${esc(list.map(u => u.type).join(', '))}">+${more} more</small>` : '');
+}
+const usesText = r => usesOf(r).map(u => u.type + (u.qualifier ? ` @${u.bean && !hasUnknown(u.bean) ? u.bean : u.qualifier}` : '') +
+  (u.to ? ` -> ${u.to.name}` : '') + (u.many ? ' (all)' : '') + (u.short ? ` (${u.short})` : '')).join(', ');
+// The bean of each @Qualifier: its text, constants read (also from other files).
+async function resolveQualifiers(rows, scan, conn) {
+  const todo = [];
+  for (const r of rows) for (const x of r.inject || []) {
+    if (!x.qualifier || x.bean != null) continue;
+    x.bean = Java.textOf(x.qualifier, () => null);
+    if (hasUnknown(x.bean)) todo.push([r, x]);
+  }
+  if (!todo.length) return;
+  const mapper = mapperOf(scan, conn);
+  for (const [r, x] of todo) { const v = await mapper.valueIn(r.file, x.qualifier).catch(() => null); if (v != null) x.bean = v; }
+}
 
 // Used by (Processing): the Controller methods whose Command is the row's file, from the Controller list (its Command column):
 // [{ text: 'OrderApiController.submit() POST /orders/submit', by, row }].
@@ -2114,40 +2326,43 @@ const LAYERS = [
     about: 'The classes where a request comes in (a name ending in Endpoint): their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'router', label: 'Router', group: 'endpoints', folders: 'router, routers', takes: ['Router'],
     about: 'The classes that send a request on (a name ending in Router, or under a router folder): their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'validator', label: 'Validator', group: 'endpoints', folders: 'api/validator, validator, validators', takes: ['Validator'],
     about: 'The classes that check a request before it is handled: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'processing', label: 'Processing', group: 'endpoints', folders: 'processing, processor, processors', takes: ['Command', 'Processor'],
     about: 'The classes that run a step of the business flow: their methods, what they use, and the Controller methods that lead to them (Used by, from the Controller list)',
     head: ['Class', 'Component', 'Used by', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: (info, text) => [classRow(info, { component: componentOfClass(info, text), methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td>${r.component ? `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}` : noValue('No @Component, @Service or @Named')}</td><td>${usedByCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.component ? r.component.name + (r.component.explicit ? '' : ' (default)') : '', usedByOf(r).map(u => `${u.text} (${COMMAND_BY[u.by]})`).join('; '), r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td>${r.component ? `<code>${esc(r.component.name)}</code>${r.component.explicit ? '' : ' <small>(default)</small>'}` : noValue('No @Component, @Service or @Named')}</td><td>${usedByCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.component ? r.component.name + (r.component.explicit ? '' : ' (default)') : '', usedByOf(r).map(u => `${u.text} (${COMMAND_BY[u.by]})`).join('; '), r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'service', label: 'Service', group: 'components', folders: 'service, services', takes: ['Service'],
-    about: 'The service classes and interfaces: their methods and what they use',
-    head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
-    read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    about: 'The service interfaces, each with the classes that implement it (also through a parent class) under it: the bean name each class is given (@Service(OrderService.BEAN_ID + "V1.1"), constants read from the interface), their methods and what they use',
+    head: ['Class', 'Bean', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
+    read: (info, text) => [classRow(info, { component: componentOfClass(info, text), beanExpr: beanExprOf(info), methods: methodsOf(info).map(sig), uses: info.uses })],
+    after: groupServices,
+    cells: r => `<td>${serviceClassCell(r)}</td><td>${beanCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}${inheritsNote(r)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [(r.under ? '  └ ' : '') + r.fqcn + (r.elsewhere ? ' (other folder)' : ''), beanText(r), r.type,
+      r.methods.join('; ') + (r.inherits && r.inherits.length ? ` (inherits ${r.inherits.map(h => `${h.sigs.join(', ')} from ${h.from}`).join('; ')})` : ''), usesText(r)],
+    count: rows => { const i = rows.filter(r => r.members).length, c = rows.filter(r => r.under).length; return i ? `${i} interface${i === 1 ? '' : 's'} with ${c} class${c === 1 ? '' : 'es'} under ${i === 1 ? 'it' : 'them'}` : ''; },
   },
   {
     key: 'dao', label: 'DAO', group: 'components', folders: 'dao, data/mapper, mapper, repository', ext: ['.java', '.xml'], takes: ['DAO', 'DAOImpl', 'Mapper', 'Mapper[XML]', 'Mapper[Helper]'],
@@ -2188,8 +2403,8 @@ const LAYERS = [
       const h = Layers.httpCalls(text, info);
       return [classRow(info, { calls: h.calls, urls: [...h.urls, ...h.keys.map(k => ({ text: '${' + k.text + '}', line: k.line }))], uses: info.uses })];
     },
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.calls, o => lineLink(r, o.line, o.text), o => o.text)}</td><td>${cellList(r.urls, o => lineLink(r, o.line, o.text), o => o.text)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.calls.map(o => o.text).join('; '), r.urls.map(o => o.text).join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.calls, o => lineLink(r, o.line, o.text), o => o.text)}</td><td>${cellList(r.urls, o => lineLink(r, o.line, o.text), o => o.text)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.calls.map(o => o.text).join('; '), r.urls.map(o => o.text).join('; '), usesText(r)],
   },
   {
     key: 'config', label: 'Config', group: 'components', folders: 'config, configuration', takes: ['Config', 'Resolver'],
@@ -2228,24 +2443,24 @@ const LAYERS = [
     about: 'The classes around each web request: Filter, Interceptor, Aspect, Handler and Exception (by their names or folders): their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'messaging', label: 'Messaging & Jobs', group: 'components', folders: 'listener, listeners, event, events, job, jobs, consumer, consumers, producer, producers', takes: ['Listener', 'Producer', 'Consumer', 'Event', 'Job'],
     about: 'The classes that send or receive messages and events, and the scheduled jobs: Listener, Producer, Consumer, Event and Job (with Scheduler and Task): their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'support', label: 'Support', group: 'components', folders: 'support', takes: ['Converter', 'Facade', 'Adapter', 'Provider', 'Manager', 'Wrapper', 'Strategy', 'Builder', 'Setup', 'Template'],
     about: 'The other helper classes, by their names: Converter, Facade, Adapter, Provider, Manager, Wrapper, Strategy, Builder, Setup and Template: their methods and what they use',
     head: ['Class', 'Type', 'Methods', 'Uses', 'Java file', 'File path'],
     read: info => [classRow(info, { methods: methodsOf(info).map(sig), uses: info.uses })],
-    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${cellList(r.uses)}</td>`,
-    cols: r => [r.fqcn, r.type, r.methods.join('; '), r.uses.join(', ')],
+    cells: r => `<td>${classCell(r)}</td><td><small>${esc(r.type)}</small></td><td>${cellList(r.methods)}</td><td>${usesCell(r)}</td>`,
+    cols: r => [r.fqcn, r.type, r.methods.join('; '), usesText(r)],
   },
   {
     key: 'templates', label: 'Templates', group: 'components', folders: 'templates, template', ext: ['.ftl', '.vm'], takes: ['Template'],
@@ -2331,7 +2546,13 @@ function layerList(def) {
     if (run !== current) return;
     const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
     self.rows.sort((a, b) => byText(a.name, b.name) || byText(a.file, b.file) || (a.line || 0) - (b.line || 0));
+    await resolveQualifiers(self.rows, scan, conn);
+    if (def.after) self.rows = await def.after(self.rows, scan, conn);
+    if (run !== current) return;
     draw();
+    // The Uses column of the other lists follows this one (its classes, the classes under an interface).
+    usesVersion++;
+    for (const l of layerLists) if (l !== self && l.rows.length) l.draw();
     if (def.key === 'processing') saveProcessingIndex(scan, self.rows);
     $(prefix + '-table').hidden = !self.rows.length;
     $(prefix + '-copy').hidden = !self.rows.length;

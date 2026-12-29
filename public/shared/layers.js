@@ -1,7 +1,7 @@
 // The Enterprise layers (Repository › Results › Layers): what a Java class of each usual folder is and does,
 // read from its text without compiling it. A heuristic reader, not a Java parser: it finds the class, its
 // fields, methods and constructors, what it uses, and for each layer the facts worth listing.
-//   javaClass(src)   the class: { pkg, name, kind, line, annotations, extends, implements, fields, methods, ctors, constants, uses }
+//   javaClass(src)   the class: { pkg, name, kind, line, annotations, extends, implements, fields, methods, ctors, constants, uses, injects }
 //   mapperXml(src)   a MyBatis mapper: { namespace, statements: [{ kind, id, line, tables }] }
 //   httpCalls(src)   outbound calls: { calls: [{ text, line }], urls: [{ text, line }], keys: [{ text, line }] }
 //   configOf(info)   @Bean methods and settings: { beans: [{ name, type, line }], keys: [{ text, line }] }
@@ -132,7 +132,7 @@
     const info = {
       pkg, name: t[2], kind, line: lineOf(src, t.index), annotations: ann.list,
       extends: ext ? splitTop(ext).map(typeText) : [], implements: impl ? splitTop(impl).map(typeText) : [],
-      fields: [], methods: [], ctors: [], constants: [], uses: [],
+      fields: [], methods: [], ctors: [], constants: [], uses: [], injects: [],
     };
     if (kind === 'record') {
       const p = m.indexOf('(', t.index + t[0].length);
@@ -180,13 +180,83 @@
         i++;
       }
     }
-    // What it uses: injected fields (@Autowired, @Inject, @Resource, or final ones set by a constructor) and constructor parameters.
-    const used = new Set();
-    for (const f of info.fields) if (!f.static && (f.final || f.annotations.some(a => /^(Autowired|Inject|Resource)$/.test(a.name)))) used.add(simpleType(f.type));
-    for (const ctor of info.ctors) for (const p of ctor.params) used.add(simpleType(p.type));
-    for (const x of [...used]) if (!/^[A-Z]/.test(x) || /^(String|Integer|Long|Boolean|Double|BigDecimal|Object|List|Map|Set|Optional|Logger|Log)$/.test(x)) used.delete(x);
-    info.uses = [...used];
+    // What it uses: the beans Spring gives it (see injectionsOf), each type once.
+    info.injects = injectionsOf(info);
+    info.uses = [...new Set(info.injects.map(x => x.type))];
     return info;
+  }
+
+  // The beans a class is given, as Spring does it: [{ type, many, qualifier, name, via, line }].
+  //   constructor: the parameters of the constructor Spring calls: the one marked @Autowired (or @Inject), else the only one,
+  //                else none when there is one without parameters (Spring calls that one), else the one with the most;
+  //   field:       a field marked @Autowired, @Inject or @Resource, or a final one with no value (set by the constructor, also
+  //                Lombok's @RequiredArgsConstructor), not one the constructor above already covers; not static, not @Value;
+  //   setter:      the parameters of a method marked @Autowired, @Inject or @Resource.
+  // type: the simple name, also inside List<X>, Set<X>, Collection<X>, Map<K, X>, X[] (many: every bean of the type),
+  // Optional<X>, ObjectProvider<X>, ObjectFactory<X>, Provider<X>. qualifier: the expression of @Qualifier(…), @Named(…) or
+  // @Resource(name = …) as written ('' when none); name: the field's or parameter's name (Spring's last way to choose a bean).
+  // Plain Java types (String, Integer, …, Logger) are left out.
+  const INJECT = /^(Autowired|Inject|Resource)$/;
+  const PLAIN = /^(String|Integer|Long|Boolean|Double|Float|Short|Byte|Character|BigDecimal|BigInteger|Number|Object|List|Map|Set|Collection|Iterable|Optional|Logger|Log|Class|Date|LocalDate|LocalDateTime|Instant|Duration)$/;
+  const MANY = /^(List|Set|Collection|Iterable|Map|SortedSet|SortedMap|LinkedList|ArrayList|HashMap|LinkedHashMap)$/;
+  const WRAPS = /^(Optional|ObjectProvider|ObjectFactory|Provider)$/;
+  function injectedType(text) {
+    let t = typeText(text), many = false;
+    for (let k = 0; k < 4; k++) {
+      if (/\[\]$/.test(t)) { many = true; t = t.replace(/\s*\[\]$/, ''); continue; }
+      const g = t.match(/^([\w.$]+)\s*<([\s\S]*)>$/);
+      if (!g) break;
+      const outer = g[1].split('.').pop();
+      if (!MANY.test(outer) && !WRAPS.test(outer)) break;
+      if (MANY.test(outer)) many = true;
+      const args = splitTop(g[2]);
+      t = (args[args.length - 1] || '').replace(/^\?\s*extends\s+/, '');
+    }
+    return { type: simpleType(t), many };
+  }
+  const annArg = (args, key) => {
+    const parts = splitTop(String(args || ''));
+    const named = parts.map(p => p.match(new RegExp('^' + key + '\\s*=\\s*([\\s\\S]+)$'))).find(Boolean);
+    return (named ? named[1] : key === 'value' ? parts.find(p => !/^\w+\s*=/.test(p)) : '') || '';
+  };
+  function qualifierOf(annotations) {
+    for (const a of annotations) {
+      const q = a.name === 'Qualifier' || a.name === 'Named' ? annArg(a.args, 'value') : a.name === 'Resource' ? annArg(a.args, 'name') : '';
+      if (q) return q.trim();
+    }
+    return '';
+  }
+  function springCtor(ctors) {
+    const live = ctors.filter(c => !c.static);
+    const marked = live.find(c => c.annotations.some(a => INJECT.test(a.name)));
+    if (marked) return marked;
+    if (live.length === 1) return live[0];
+    if (!live.length || live.some(c => !c.params.length)) return null;
+    return live.reduce((a, b) => (b.params.length > a.params.length ? b : a));
+  }
+  function injectionsOf(info) {
+    if (info.kind !== 'class') return [];
+    const out = [];
+    const add = (typeText2, annotations, name, via, line, also = []) => {
+      const { type, many } = injectedType(typeText2);
+      if (!/^[A-Z]/.test(type) || PLAIN.test(type)) return;
+      out.push({ type, many, qualifier: qualifierOf([...annotations, ...also]), name, via, line });
+    };
+    const ctor = springCtor(info.ctors);
+    if (ctor) for (const p of ctor.params) add(p.type, p.annotations, p.name, 'constructor', ctor.line);
+    const byCtor = new Set(ctor ? ctor.params.flatMap(p => [p.name, simpleType(p.type)]) : []);
+    for (const f of info.fields) {
+      if (f.static || f.annotations.some(a => a.name === 'Value')) continue;
+      const marked = f.annotations.some(a => INJECT.test(a.name));
+      if (!marked && !(f.final && !f.value)) continue;
+      if (!marked && (byCtor.has(f.name) || byCtor.has(simpleType(f.type)))) continue;
+      add(f.type, f.annotations, f.name, 'field', f.line);
+    }
+    for (const m of info.methods) {
+      if (m.static || !m.annotations.some(a => INJECT.test(a.name))) continue;
+      for (const p of m.params) add(p.type, p.annotations, p.name, 'setter', m.line, m.params.length === 1 ? m.annotations : []);
+    }
+    return out;
   }
 
   // One member between from and to (masked); body: it has a { … } body.
