@@ -2438,6 +2438,24 @@ test('layers: the beans a class is given, as Spring does it (generics, final fie
   assert.deepEqual(Layers.javaClass('package a;\npublic interface Y { OrderDao dao(); }').injects, []);
 });
 
+test('Processing: the services execute() calls, looked up by bean name or type, or injected', () => {
+  const Logic = require('../public/shared/logic');
+  const of = (body, fields = []) => Logic.serviceCalls(`class X {\n  public Object execute(Object req) {\n${body}\n  }\n}`, 'execute', fields)
+    .map(b => `${b.var}:${b.type}:${b.bean}:${b.via}@${b.at} ${b.calls.map(c => `${c.method}@${c.line}`).join(',')}`);
+  // The demo: a cast, the bean name a constant and a literal.
+  const demo = Logic.serviceCalls(sample('enterprise-app/src/main/java/com/example/app/workflow/OrderCancelCommand.java'));
+  assert.deepEqual(demo.map(b => `${b.var} ${b.type} ${b.bean} ${b.calls.map(c => c.method + '@' + c.line).join(',')}`), ['service OrderService OrderService.BEAN_ID + "V1.1" find@14,save@16']);
+  assert.deepEqual(of('    TradeService t = (TradeService) Locator.getService(TradeService.BEAN_ID);\n    Trade x = mapIn(req);\n    x = t.processTrade(x);'),
+    ['t:TradeService:TradeService.BEAN_ID:lookup@3 processTrade@5']);
+  // getBean by name and type, by type only; a declared Object takes the cast; a bean nothing is called on is left out.
+  assert.deepEqual(of('    Object a = (QuoteService) ctx.getBean("quoteV2");\n    PriceService p = ctx.getBean("prices", PriceService.class);\n    RateService r = context().getBean(RateService.class);\n    UnusedService u = ctx.getBean(UnusedService.class);\n    a.quote(); p.price(); r.rate(1);'),
+    ['a:QuoteService:"quoteV2":lookup@3 quote@7', 'p:PriceService:"prices":lookup@4 price@7', 'r:RateService::lookup@5 rate@7']);
+  // A field the class is given (fields: its injects), with its qualifier; a plain call is no bean.
+  assert.deepEqual(of('    helper.run();\n    this.tradeService.book(req);', [{ name: 'tradeService', type: 'TradeService', qualifier: 'TradeService.BEAN_ID' }]),
+    ['tradeService:TradeService:TradeService.BEAN_ID:field@0 book@4']);
+  assert.deepEqual(Logic.serviceCalls('class X { void other() {} }'), []);
+});
+
 test('Service list: the bean name from the interface\'s constants, and the parents of each class (the demo OrderService)', async () => {
   const M = require('../public/shared/mappings');
   const base = 'enterprise-app/src/main/java/com/example/app/';

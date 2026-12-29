@@ -3374,6 +3374,19 @@ $('form').addEventListener('submit', async e => {
         const tab = r.component.name + (count.get(r.component.name) > 1 ? ` · ${r.file.split('/').pop()}` : '');
         return { row: r, name: r.component.name, tab, file, ranges: methods.map(m => [m.startLine, m.endLine]), marks: methods.map(m => m.declLine) };
       }));
+      // The services each execute() calls, followed to their class and method (a tab each, after its Processing class).
+      const counted = new Set(extra.map(x => x.loc && `${x.loc.project}/${x.loc.repo}/${x.loc.path}`));
+      for (const it of items) {
+        if (it.file.content == null) continue;
+        setStatus(`Following the services ${it.name} calls…`);
+        const s = await serviceTargets(it, where, box.ref(), conn, pull);
+        it.services = s.list;
+        it.serviceNotes = s.notes;
+        for (const x of s.list) {
+          const id = x.file.loc && `${x.file.loc.project}/${x.file.loc.repo}/${x.file.loc.path}`;
+          if (id && !counted.has(id)) { counted.add(id); extra.push(x.file); }
+        }
+      }
       return { ...found, items };
     })();
 
@@ -3521,23 +3534,31 @@ function render(results, method, handlers = {}, validators = {}, via = null, pro
 }
 
 // Processing: a tab and a pane for each class (the bean name's and its variants'); without one, why (no path, no list, no such @Component).
+// Each class is followed by a tab for each service method its execute() calls (→ OrderServiceV11Impl.save()).
 function drawProcessingTabs(processing, code) {
   const items = (processing && processing.items) || [];
-  const keys = items.length ? items.map((_, i) => `p${i}`) : ['none'];
+  const entries = [];
+  items.forEach((it, i) => {
+    const tag = folderTag(plainPath(it.row.file), code);
+    entries.push({ sub: `p${i}`, pane: `processing:${i}`, title: plainPath(it.row.file), label: esc(it.tab) + (tag ? ' ' + tag : '') });
+    (it.services || []).forEach((s, k) => entries.push({ sub: `p${i}s${k}`, pane: `service:${i}:${k}`, title: `${s.how}: ${s.file.loc ? s.file.loc.path : ''}`,
+      label: `<span class="svc-arrow" aria-hidden="true">→</span> ${esc(s.tab)}${s.from !== s.cls ? ` <small title="Inherited: the code is in ${esc(s.from)}">· ${esc(s.from)}</small>` : ''}` }));
+  });
+  const keys = entries.length ? entries.map(e => e.sub) : ['none'];
   EC_SUBS.processing = keys;
   const tabs = $('processing-tabs');
-  tabs.hidden = items.length < 2;
-  tabs.innerHTML = items.map((it, i) => `<button type="button" class="subtab subsubtab" role="tab" data-ecsub="p${i}" aria-controls="ec-processing-p${i}" aria-selected="false" tabindex="-1" title="${esc(plainPath(it.row.file))}">${esc(it.tab)}${folderTag(plainPath(it.row.file), code) ? ' ' + folderTag(plainPath(it.row.file), code) : ''}</button>`).join('');
-  $('processing-panels').innerHTML = items.length
-    ? items.map((_, i) => `<div class="ec-subsub" id="ec-processing-p${i}" data-ecsub="p${i}" role="tabpanel"><div class="ec-slot" id="slot-processing-${i}"></div></div>`).join('')
+  tabs.hidden = entries.length < 2;
+  tabs.innerHTML = entries.map(e => `<button type="button" class="subtab subsubtab" role="tab" data-ecsub="${e.sub}" aria-controls="ec-processing-${e.sub}" aria-selected="false" tabindex="-1" title="${esc(e.title)}">${e.label}</button>`).join('');
+  $('processing-panels').innerHTML = entries.length
+    ? entries.map(e => `<div class="ec-subsub" id="ec-processing-${e.sub}" data-ecsub="${e.sub}" role="tabpanel"><div class="ec-slot" id="slot-processing-${e.sub}"></div></div>`).join('')
     : `<div class="ec-subsub" id="ec-processing-none" data-ecsub="none" role="tabpanel"><p class="note ec-empty" id="processing-empty"></p></div>`;
   if (!items.length) $('processing-empty').innerHTML = (processing && processing.html) || 'No Processing class was looked up.';
-  items.forEach((_, i) => {
+  for (const e of entries) {
     const pane = $('pane-template').content.firstElementChild.cloneNode(true);
-    pane.dataset.pane = `processing:${i}`;
-    $(`slot-processing-${i}`).append(pane);
-    view.panes[`processing:${i}`] = pane;
-  });
+    pane.dataset.pane = e.pane;
+    $(`slot-processing-${e.sub}`).append(pane);
+    view.panes[e.pane] = pane;
+  }
   const note = processing && processing.more ? `<p class="note">${processing.more} more class${processing.more === 1 ? '' : 'es'} fit; only the first ${MAX_PROCESSING} are shown.</p>` : '';
   $('processing-more').innerHTML = note;
   $('processing-more').hidden = !note;
@@ -3684,7 +3705,7 @@ function mergeRanges(list) {
 // The line ranges and highlighted lines of a row in one pane.
 function rowParts(key, row) {
   // Processing: its execute() method (the same for every row: it is found by the API path).
-  if (key.startsWith('processing:')) { const it = processingItem(key); return { ranges: (it && it.ranges) || [], marks: (it && it.marks) || [] }; }
+  if (isItemPane(key)) { const it = paneItem(key); return { ranges: (it && it.ranges) || [], marks: (it && it.marks) || [] }; }
   if (!row) return { ranges: [], marks: [] };
   // A Command named by @CommandHandler: the whole class, its declaration marked.
   if (key === 'command' && row.commandAuto) return { ranges: [], marks: [row.commandAuto.classLine] };
@@ -3703,12 +3724,18 @@ function rowParts(key, row) {
   return { ranges, marks };
 }
 
-// The class of a Processing pane (processing:<i>).
-const processingItem = key => view.processing && view.processing.items && view.processing.items[Number(key.split(':')[1])];
+// The class of a Processing pane (processing:<i>), or the service method its execute() calls (service:<i>:<k>).
+const isItemPane = key => /^(processing|service):/.test(key);
+function paneItem(key) {
+  const [kind, i, k] = key.split(':');
+  const it = view.processing && view.processing.items && view.processing.items[Number(i)];
+  if (kind === 'processing') return it || null;
+  return (kind === 'service' && it && it.services && it.services[Number(k)]) || null;
+}
 // The file a pane shows for the selected row: the Command named by its @CommandHandler, if any.
 function paneFile(key) {
   const row = view.flows.rows[view.selected];
-  if (key.startsWith('processing:')) { const it = processingItem(key); return it && it.file; }
+  if (isItemPane(key)) { const it = paneItem(key); return it && it.file; }
   if (key === 'command' && row && row.commandAuto) return row.commandAuto;
   if (key === 'validator') return row && row.validatorAuto ? { ...row.validatorAuto, label: 'Validator' } : null;
   return view.files[key];
@@ -3758,9 +3785,13 @@ function drawPane(key) {
   const whole = view.whole[key] || !ranges.length;
   msg.className = 'pane-msg note';
   const pr = view.processing;
-  const it = key.startsWith('processing:') ? processingItem(key) : null;
-  msg.textContent = it
-    ? `From the API path ${pr.path}${pr.fromMethod ? ` (the mapping of ${view.method}() in the Controller list)` : ''}: the class with @Component("${it.name}")${it.name === pr.bean ? '' : `, a variant of ${pr.bean}`}${pr.items.length > 1 ? ` (${pr.items.indexOf(it) + 1} of ${pr.items.length}${pr.more ? '+' : ''})` : ''}${ranges.length ? `, its ${PROCESSING_METHOD}() method` : `. It has no ${PROCESSING_METHOD}() method: the whole class`}.`
+  const it = isItemPane(key) ? paneItem(key) : null;
+  const followed = it && !it.call && it.serviceNotes && it.serviceNotes.length ? ` Not followed: ${it.serviceNotes.join('; ')}.` : '';
+  msg.textContent = it && it.call
+    ? `Called by ${it.parent}'s ${PROCESSING_METHOD}() at line ${it.calls.map(c => c.line).join(', ')}: ${it.call.var}.${it.method}(), ${it.call.var} being ${it.how}` +
+      `${it.call.via === 'lookup' ? ` (looked up at line ${it.call.at})` : ' (an injected field)'}: ${it.cls}${it.from !== it.cls ? `, which inherits ${it.method}() from ${it.from}` : ''}.`
+    : it
+    ? `From the API path ${pr.path}${pr.fromMethod ? ` (the mapping of ${view.method}() in the Controller list)` : ''}: the class with @Component("${it.name}")${it.name === pr.bean ? '' : `, a variant of ${pr.bean}`}${pr.items.length > 1 ? ` (${pr.items.indexOf(it) + 1} of ${pr.items.length}${pr.more ? '+' : ''})` : ''}${ranges.length ? `, its ${PROCESSING_METHOD}() method` : `. It has no ${PROCESSING_METHOD}() method: the whole class`}.${followed}`
     : key === 'command' && row && row.commandAuto
     ? `From @${row.commandAuto.handler.kind}Handler on ${row.commandAuto.handler.method}() in the Controller${row.commandAuto.handler.validator ? ` (validator ${row.commandAuto.handler.validator})` : ''}: the whole class.`
     : key === 'validator' && row && row.validatorAuto
@@ -3796,7 +3827,7 @@ function shownText(key) {
   const f = paneFile(key);
   const { ranges } = rowParts(key, view.flows.rows[view.selected]);
   const lines = f.content.split(/\r?\n/);
-  const it = key.startsWith('processing:') ? processingItem(key) : null;
+  const it = isItemPane(key) ? paneItem(key) : null;
   const notes = it && commentsOn() ? processingNotes(it, f) : null;
   const withNote = (l, i) => (notes && notes.comments.has(i + 1) ? `${(l.match(/^\s*/) || [''])[0]}// ${notes.comments.get(i + 1)}\n${l}` : l);
   const shown = lines.map(withNote);
@@ -3804,11 +3835,97 @@ function shownText(key) {
   return ranges.map(([s, e]) => shown.slice(s - 1, e).join('\n')).join('\n\n');
 }
 
+// ---- Enterprise Trace › Processing: the services execute() calls (Logic.serviceCalls), each followed to its class: the bean name
+// read with the constants (getService(TradeService.BEAN_ID) -> "TradeService", also from the interface's file), the class with
+// that @Service (or @Component) name among the classes of that type in the repository and its bases; by type (getBean(X.class), a
+// field with no @Qualifier): the only one, else the one whose bean name is the variable's. The classes of a type are looked for
+// among the files with its name in theirs (TradeService: TradeServiceImpl, TradeServiceV1Impl, …; at most 40). The method
+// called: in that class, else in its nearest parent class that has it (inherited). { list, notes }: list, a tab each; notes, why
+// one was not followed. ----
+const MAX_SERVICE_FILES = 40;
+async function serviceTargets(it, where, ref, conn, pullFile) {
+  const f = it.file;
+  const none = { list: [], notes: [] };
+  if (!f || f.content == null) return none;
+  const info = Layers.javaClass(f.content);
+  const fields = info ? info.injects.filter(x => !x.many).map(x => ({ name: x.name, type: x.type, qualifier: x.qualifier })) : [];
+  const calls = Logic.serviceCalls(f.content, PROCESSING_METHOD, fields);
+  if (!calls.length) return none;
+  const row = it.row;
+  const family = familyFor(row);
+  const { files } = await familyFinder(family, conn);
+  const home = Family.nameFrom(family[0], row, row.file);
+  const pulled = new Map([[home, f]]);
+  const fetch = p => {
+    if (!pulled.has(p)) {
+      const w = Family.locate(p, family[0]);
+      pulled.set(p, pullFile({ key: 'service', label: 'Service', url: w.path }, { ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, where) ? ref : '' }));
+    }
+    return Promise.resolve(pulled.get(p));
+  };
+  const mapper = Mappings.createMapper({ files, read: async p => { const r = await fetch(p); return r && r.content != null ? r.content : null; } });
+  const byType = new Map();
+  const classesOf = type => {
+    if (!byType.has(type)) byType.set(type, (async () => {
+      const word = type.replace(/^I(?=[A-Z][a-z])/, '');
+      const cands = files.filter(p => /\.java$/i.test(p) && !Loc.isTestFile(p) && p.split('/').pop().slice(0, -5).includes(word)).slice(0, MAX_SERVICE_FILES);
+      const facts = [];
+      for (let i = 0; i < cands.length; i += LIST_PARALLEL) facts.push(...await Promise.all(cands.slice(i, i + LIST_PARALLEL).map(p => mapper.serviceOf(p).catch(() => null))));
+      return cands.map((path, i) => ({ path, s: facts[i] }))
+        .filter(x => x.s && x.s.kind === 'class' && x.s.component && (x.s.cls === type || x.s.parents.some(p => p.cls.split('.').pop() === type)));
+    })());
+    return byType.get(type);
+  };
+  const list = [], notes = [];
+  for (const c of calls) {
+    const classes = await classesOf(c.type);
+    let target = null, how = '';
+    if (c.bean) {
+      const name = await mapper.valueIn(home, c.bean).catch(() => null);
+      if (name == null || hasUnknown(name)) { notes.push(`${c.var} (${c.type}): a constant in ${c.bean} is not in the repository (nor its bases)`); continue; }
+      target = classes.find(x => x.s.component.name === name);
+      how = `the bean "${name}"${c.bean !== JSON.stringify(name) ? ` (${c.bean})` : ''}`;
+      if (!target) { notes.push(`${c.var} (${c.type}): no ${c.type} class${classes.length ? ` (of ${classes.map(x => x.s.cls).join(', ')})` : ''} has the bean name "${name}"`); continue; }
+    } else {
+      target = classes.length === 1 ? classes[0] : classes.find(x => x.s.component.name === c.var);
+      how = classes.length === 1 ? `the only ${c.type} class` : `the bean named as the ${c.via === 'field' ? 'field' : 'variable'} ${c.var}`;
+      if (!target) { notes.push(classes.length ? `${c.var} (${c.type}): ${classes.length} classes fit (${classes.map(x => x.s.cls).join(', ')}), none is named ${c.var}` : `${c.var} (${c.type}): no ${c.type} class with @Service or @Component is in the repository (nor its bases)`); continue; }
+    }
+    for (const method of [...new Set(c.calls.map(x => x.method))]) {
+      let at = null;
+      for (const p of [{ path: target.path, cls: target.s.cls }, ...target.s.parents.filter(x => x.kind === 'class')]) {
+        const file = await fetch(p.path);
+        const ms = file && file.content != null ? Java.findMethods(file.content).filter(m => m.name === method) : [];
+        if (ms.length) { at = { file, cls: p.cls, ms }; break; }
+      }
+      const tab = `${target.s.cls}.${method}()`;
+      if (!at) { notes.push(`${tab}: not in ${target.s.cls} nor its parent classes in the repository`); continue; }
+      if (list.some(x => x.tab === tab)) continue;
+      list.push({ call: c, calls: c.calls.filter(x => x.method === method), method, tab, name: tab, parent: it.name, cls: target.s.cls, from: at.cls,
+        beanName: target.s.component.name, how, file: { ...at.file, key: 'service', label: 'Service' },
+        ranges: at.ms.map(m => [m.startLine, m.endLine]), marks: at.ms.map(m => m.declLine) });
+    }
+  }
+  return { list, notes };
+}
+
 // ---- Processing: what its execute() does (Logic.lineComments: a summary, the rules, a comment for each line) ----
 const commentsOn = () => store.get('paneComments') !== 'no';
+// A Processing class: the lines that look up or call a service it was followed to say so (→ OrderServiceV11Impl.save()).
+// A service method: its own comments.
 function processingNotes(it, f) {
   if (!f || f.content == null) return null;
-  if (it.notes === undefined) it.notes = Logic.lineComments(f.content, PROCESSING_METHOD);
+  if (it.notes === undefined) {
+    it.notes = Logic.lineComments(f.content, it.method || PROCESSING_METHOD);
+    if (it.notes && it.services && it.services.length) {
+      const c = it.notes.comments;
+      for (const s of it.services) {
+        if (s.call.at) c.set(s.call.at, `Gets the ${s.call.type} bean "${s.beanName}"${s.call.bean && s.call.bean !== JSON.stringify(s.beanName) ? ` (${s.call.bean})` : ''}: ${s.cls}; keeps it as ${s.call.var}`);
+        for (const x of s.calls) c.set(x.line, `${c.has(x.line) ? c.get(x.line) + ' ' : ''}→ ${s.cls}.${s.method}()${s.from !== s.cls ? ` (inherited from ${s.from})` : ''}, see its tab`);
+      }
+      it.notes.followed = true;
+    }
+  }
   return it.notes;
 }
 function drawLogic(pane, notes) {
@@ -3826,13 +3943,13 @@ function drawLogic(pane, notes) {
   box.innerHTML = `<p class="logic-summary">${esc(m.summary)}</p>` +
     (m.rules.length ? `<ul>${first.map(ruleHtml).join('')}</ul>` : '') +
     (more.length ? `<details><summary>${more.length} more</summary><ul>${more.map(ruleHtml).join('')}</ul></details>` : '') +
-    `<p class="logic-note muted">Worked out from the code by fixed patterns: what it does, not why. Calls to other classes are named, not followed.${notes.methods.length > 1 ? ` ${notes.methods.length} ${PROCESSING_METHOD}() methods: this is the first.` : ''}</p>`;
+    `<p class="logic-note muted">Worked out from the code by fixed patterns: what it does, not why. ${notes.followed ? 'The services it calls are followed: see their tabs (→). Other calls are named, not followed.' : 'Calls to other classes are named, not followed.'}${notes.methods.length > 1 ? ` ${notes.methods.length} ${PROCESSING_METHOD}() methods: this is the first.` : ''}</p>`;
 }
 $('result').addEventListener('change', e => {
   const box = e.target.closest('.pane-comments input');
   if (!box || !view) return;
   store.set('paneComments', box.checked ? 'yes' : 'no');
-  for (const k of Object.keys(view.panes)) if (k.startsWith('processing:')) drawPane(k);
+  for (const k of Object.keys(view.panes)) if (isItemPane(k)) drawPane(k);
 });
 // A rule's line: the code there, flashed.
 $('result').addEventListener('click', e => {

@@ -680,7 +680,52 @@ function lineComments(src, name = 'execute') {
   return { methods, comments };
 }
 
-const api = { processorLogic, lineComments, statements, MAX_SUMMARY, MAX_RULE, MAX_RULES, MAX_COMMENT };
+// ---- The services a method calls: the beans it looks up or is given, and what it calls on them ----
+
+// A call that gives a bean: BeanLocator.getService(…), context.getBean(…), BeanLocator.lookup(…), getComponent(…).
+const LOOKUP = /^(?:get\w*(?:Service|Bean|Component)|lookup\w*)$/;
+// [{ var, type, bean, via, at, calls: [{ method, line }] }] for the named method (the first with a body), in the order of their
+// first call; only beans the method calls something on.
+//   lookup: TradeService t = (TradeService) BeanLocator.getService(TradeService.BEAN_ID); also getBean(name),
+//           getBean(name, X.class), getBean(X.class) (bean ''); type: the cast, else the declared type, else X.class;
+//   field:  fields ([{ name, type, qualifier }], the class's injected ones), bean: the qualifier ('' for none).
+// bean: the bean-name expression as written; at: the lookup's line (0 for a field).
+function serviceCalls(src, name = 'execute', fields = []) {
+  const text = String(src || '');
+  const code = Java.stripComments(text);
+  const m = Java.findMethods(text).find(x => x.name === name && code[x.bodyStart] === '{');
+  if (!m) return [];
+  const lineAt = offset => code.slice(0, offset).split('\n').length;
+  const body = code.slice(m.bodyStart, m.bodyEnd);
+  const beans = new Map();
+  for (const f of fields) if (f && f.name && f.type) beans.set(f.name, { var: f.name, type: f.type, bean: f.qualifier || '', via: 'field', at: 0, calls: [] });
+  const rx = /(?:\b([A-Z][\w$]*)(?:<[^;=()]*>)?\s+)?\b([a-z_$][\w$]*)\s*=\s*(?:\(\s*([A-Z][\w$.]*)(?:<[^;=()]*>)?\s*\)\s*)?(?:[\w$]+\s*(?:\(\s*\))?\s*\.\s*)*([\w$]+)\s*\(/g;
+  for (const g of body.matchAll(rx)) {
+    if (!LOOKUP.test(g[4])) continue;
+    const open = g.index + g[0].length - 1;
+    const close = closing(body, open);
+    if (close >= body.length) continue;
+    const args = splitOn(body.slice(open + 1, close), ',').map(a => a.trim()).filter(Boolean);
+    const cls = a => (/^([A-Z][\w$.]*)\s*\.\s*class$/.exec(a || '') || [])[1];
+    const byType = cls(args[0]);
+    const type = (g[3] || (g[1] && g[1] !== 'Object' ? g[1] : '') || byType || cls(args[1]) || '').split('.').pop();
+    if (!type) continue;
+    beans.set(g[2], { var: g[2], type, bean: byType ? '' : (args[0] || ''), via: 'lookup', at: lineAt(m.bodyStart + g.index + g[0].search(/\S/)), calls: [] });
+  }
+  const first = new Map();
+  for (const b of beans.values()) {
+    const call = new RegExp(`(?<![\\w$.])(?:this\\s*\\.\\s*)?${b.var.replace(/\$/g, '\\$')}\\s*\\.\\s*([\\w$]+)\\s*\\(`, 'g');
+    for (const c of body.matchAll(call)) {
+      const line = lineAt(m.bodyStart + c.index);
+      if (b.at && line < b.at) continue;
+      b.calls.push({ method: c[1], line });
+      if (!first.has(b)) first.set(b, c.index);
+    }
+  }
+  return [...first.keys()].sort((a, b) => first.get(a) - first.get(b));
+}
+
+const api = { processorLogic, lineComments, serviceCalls, statements, MAX_SUMMARY, MAX_RULE, MAX_RULES, MAX_COMMENT };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZLogic = api;
 })();

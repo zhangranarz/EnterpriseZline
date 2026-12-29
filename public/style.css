@@ -380,6 +380,7 @@ pre { margin: 0; overflow: auto; max-height: 75vh; background: var(--code-bg); f
 .sv-member { display: inline-flex; gap: 4px; padding-left: 10px; white-space: nowrap; }
 .ly-table .sv-member code { overflow-wrap: normal; }
 .sv-branch { color: var(--gutter); }
+.svc-arrow { color: var(--accent); }
 .ly-table .use + .use { margin-top: 2px; }
 .ly-table code:not(.file-path) { word-break: normal; overflow-wrap: anywhere; }
 /* Repository › DB Config: the tables the user describes */
