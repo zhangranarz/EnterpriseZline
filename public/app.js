@@ -2111,8 +2111,8 @@ const lineHash = line => (line ? (Loc.isCloud(repoScan.cfg) ? '#lines-' : '#') +
 // A class is under the nearest interface among its parent types (OrderServiceV11Impl extends OrderServiceImpl implements
 // OrderService: under OrderService), one of this list first; an interface in another folder (or a base) is read and added,
 // tagged "other folder". The bean names are read with the interface's constants (@Service(OrderService.BEAN_ID + "V1.1")),
-// the classes under an interface in the order of the constant they use (BEAN_ID, then BEAN_ID_1), then by bean name
-// (orderService, orderServiceV1.1, orderServiceV1.2, orderServiceV2). Also: what a class inherits from its parent classes,
+// the classes under an interface by bean name, numbers as numbers (orderService, orderServiceV1.1, orderServiceV1.2, orderServiceV2;
+// also when a version has its own constant: BEAN_ID_V1 = "x_V1" comes before BEAN_ID + "_V2"). Also: what a class inherits from its parent classes,
 // a bean name two classes have ("same name"), a bean-name constant no class uses ("no class").
 async function groupServices(rows, scan, conn) {
   const mapper = mapperOf(scan, conn);
@@ -2164,7 +2164,7 @@ async function groupServices(rows, scan, conn) {
       if (got.length) r.inherits.push({ from: p.cls, sigs: got });
     }
   }
-  // The constant a class's bean name starts from (its index in the interface), the order under the interface.
+  // The constant a class's bean name starts from (its index in the interface).
   const constantAt = (h, r) => {
     const i = (h.constants || []).findIndex(c => r.beanExpr && new RegExp(`(^|[^\\w$])${c.name}(?![\\w$])`).test(r.beanExpr));
     return i < 0 ? (h.constants || []).findIndex(c => r.component && c.value === r.component.name) : i;
@@ -2172,7 +2172,7 @@ async function groupServices(rows, scan, conn) {
   const beanOf = r => (r.component ? r.component.name : '');
   for (const h of headers.values()) {
     const members = h.members || [];
-    members.sort((a, b) => ((constantAt(h, a) + 1 || 1e6) - (constantAt(h, b) + 1 || 1e6)) || byText(beanOf(a), beanOf(b)) || byText(a.name, b.name));
+    members.sort((a, b) => byText(beanOf(a), beanOf(b)) || byText(a.name, b.name));
     h.beanConstants = (h.constants || []).filter(c => /BEAN/i.test(c.name) || members.some(m => beanOf(m) === c.value))
       .map(c => ({ ...c, used: members.some(m => beanOf(m) === c.value || constantAt(h, m) === h.constants.indexOf(c)) }));
   }
