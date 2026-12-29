@@ -3043,7 +3043,8 @@ $('form').addEventListener('submit', async e => {
     // repository in the folder = Controller folder - last "api" + processing/impl, and then by its name in the repository and its bases.
     // Those in a folder of the country traced come first, then the regional ones.
     const handlers = {};
-    const validators = {};  // by the name in validator = "…": the file pulled, or its message
+    const validators = {};
+    let baseHint = '';  // a Command or Validator found in a repository that is not set as a base  // by the name in validator = "…": the file pulled, or its message
     const byKey = Object.fromEntries(results.map(r => [r.key, r]));
     const content = k => (byKey[k] && byKey[k].content != null ? byKey[k].content : null);
     const controller = byKey.controller;
@@ -3056,6 +3057,21 @@ $('form').addEventListener('submit', async e => {
       const listed = controllerRows(at);
       const pullAt = w => pull({ key: 'command', label: 'Command', url: w.path, part: parts.find(p => p.key === 'apictl') },
         { ...conn, project: w.project, repo: w.repo, branch: Family.sameRepo(w, at) ? at.ref : '' });
+      // Where to look by name: the Controller's repository and its bases, then the repositories of the other files pulled
+      // (the API interface is often in the base repository, also when it is not set as Base repository).
+      const family = familyFor(at);
+      const others = results.filter(r => r.content != null && r.loc && !family.some(f => Family.sameRepo(f, r.loc)))
+        .map(r => ({ project: r.loc.project, repo: r.loc.repo })).filter((r, i, all) => all.findIndex(x => Family.sameRepo(x, r)) === i);
+      const wider = [...family, ...others];
+      const unset = new Set();  // repositories a file was found in that are not set as Base repository
+      const lookIn = async (name, kind) => {
+        const { files } = await familyFinder(wider, conn, at);
+        const h = Loc.handlerFile(files, Family.nameFrom(wider[0], at, at.path), name, commandRank(at.path).rank, kind);
+        if (!h || !h.file) return h;
+        const w = Family.locate(h.file, wider[0]);
+        if (others.some(o => Family.sameRepo(o, w))) unset.add(Family.nameOf(w));
+        return { at: w };
+      };
       const find = async name => {
         const inBox = results.find(r => r.key === 'command' && r.content != null && r.loc && r.loc.path.split('/').pop() === `${name}.java`);
         if (inBox) return inBox;
@@ -3063,12 +3079,7 @@ $('form').addEventListener('submit', async e => {
         const known = row ? commandOf(row) : null;
         const { code, rank } = commandRank(at.path);
         const none = several => ({ key: 'command', label: 'Command', url: `${name}.java`, several: true, error: `${several.length} files fit the handler's Command${row && row.commandBy === 'path' ? ` (@Component("${row.commandBean}"), by the API path)` : row && row.commandBy === 'component' ? ` (@Component("${row.handler.handler}"))` : ` (${name}.java)`}, so none was chosen: ${several.slice(0, 8).map(plainPath).join(', ')}.` });
-        const search = async () => {
-          const family = familyFor(at);
-          const { files } = await familyFinder(family, conn, at);
-          const hit = Loc.handlerFile(files, Family.nameFrom(family[0], at, at.path), name, rank);
-          return hit && hit.file ? { at: Family.locate(hit.file, family[0]) } : hit;
-        };
+        const search = () => lookIn(name, 'command');
         if (known && known.several) return none(known.several);
         // For a country, without a list that tells: look at all files of that name before the usual folder.
         const early = code && !(known && known.at) ? await search() : null;
@@ -3107,17 +3118,13 @@ $('form').addEventListener('submit', async e => {
         const fail = (error, more = {}) => ({ key: 'validator', label: 'Validator', url: `${cls || name}.java`, error, ...more });
         const row = listed.find(r => r.handler && r.handler.validator === name && r.validatorFiles);
         let hit = row ? validatorOf(row) : null;
-        if (!hit && cls) {
-          const family = familyFor(at);
-          const { files } = await familyFinder(family, conn, at);
-          const h = Loc.handlerFile(files, Family.nameFrom(family[0], at, at.path), cls, commandRank(at.path).rank, 'validator');
-          hit = h && h.file ? { at: Family.locate(h.file, family[0]) } : h;
-        }
+        if (!hit && cls) hit = await lookIn(cls, 'validator');
         if (hit && hit.several) return fail(`${hit.several.length} files fit the validator ${name}, so none was chosen: ${hit.several.slice(0, 8).map(plainPath).join(', ')}.`, { several: true });
-        if (!hit || !hit.at) return fail(`${name}: no ${cls || name}.java in ${at.repo} or its bases.`);
+        if (!hit || !hit.at) return fail(`${name}: no ${cls || name}.java in ${wider.map(r => r.repo).join(', ')}.`);
         return pull({ key: 'validator', label: 'Validator', url: hit.at.path }, { ...conn, project: hit.at.project, repo: hit.at.repo, branch: Family.sameRepo(hit.at, at) ? at.ref : '' });
       };
       await Promise.all(vNames.map(async n => { validators[n] = await findV(n); }));
+      if (unset.size) baseHint = ` Found in ${[...unset].join(', ')}, the repository of the API file: set ${[...unset].length === 1 ? 'it' : 'them'} as Base repository of ${at.repo} in the Repository tab, so that its lists are used too.`;
     }
 
     // The Processing class of the API path (Enterprise Trace › Processing): by the path typed, else by the path the Controller list
@@ -3158,7 +3165,7 @@ $('form').addEventListener('submit', async e => {
     if (!all.length) setStatus('Nothing pulled: no API or Controller file was filled in or found for this method (see the message under it).', true);
     else setStatus(copyNote(all) + (failed.length
       ? `Pulled ${ok.length} of ${all.length} files. ${failed.map(r => `${r.label}: ${r.error}`).join(' ')}`
-      : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`), failed.length > 0);
+      : `Pulled ${ok.length} file${ok.length === 1 ? '' : 's'}.`) + baseHint, failed.length > 0);
     // The results are in Results: it opens (Source keeps the status and how the files were found).
     setPulled(typed, $('status').textContent, failed.length > 0 || !all.length, ok.length);
     if (all.length) showTraceTab('pulled');
