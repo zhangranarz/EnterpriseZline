@@ -123,8 +123,9 @@ function statements(code, from, to) {
       const back = i;
       space();
       let other = null;
-      if (word('else')) { i += 4; other = body(); } else i = back;
-      return [{ kind: 'if', at, cond, then, else: other }];
+      let elseAt = -1;
+      if (word('else')) { elseAt = i; i += 4; other = body(); } else i = back;
+      return [{ kind: 'if', at, cond, then, else: other, elseAt }];
     }
     if (word('for') || word('while')) {
       const isFor = word('for');
@@ -548,7 +549,138 @@ function processorLogic(src, name = 'process') {
   return { summary: clip(full, MAX_SUMMARY), full, from: comment ? 'comment' : 'code', method: method.name, line: method.declLine, note, rules };
 }
 
-const api = { processorLogic, statements, MAX_SUMMARY, MAX_RULE, MAX_RULES };
+// ---- A comment for each line ----
+
+const MAX_COMMENT = 110;
+const KEYWORDS = /^(?:return|throw|new|else|case|default|break|continue|yield|assert)$/;
+const short = (t, n = 60) => clip(t.replace(/\s+/g, ' '), n);
+const isCall = t => /\)$/.test(t) && /[\w$>]\s*\(/.test(t);
+
+// What a value is, in a few words: "calls orderDao.findById(orderId)", "a new ArrayList", "amount", "\"x\"".
+function valueText(expr, env) {
+  const e = expr.trim();
+  const made = /^new\s+([\w.$]+)\s*(?:<[^()]*>)?\s*(\(([\s\S]*)\)|\[)/.exec(e);
+  if (made) {
+    const args = made[3] != null ? made[3].trim() : '';
+    return `a new ${made[1].split('.').pop()}${args && args.length <= 40 ? ` (${simplify(args, env)})` : args ? ' (…)' : ''}`;
+  }
+  const t = simplify(e, env);
+  const ternary = scanTo(t, 0, t.length, i => t[i] === '?');
+  if (ternary < t.length) {
+    const colon = scanTo(t, ternary + 1, t.length, i => t[i] === ':');
+    if (colon < t.length) return `${short(t.slice(ternary + 1, colon).trim(), 30)} if ${condition(t.slice(0, ternary), env).yes}, else ${short(t.slice(colon + 1).trim(), 30)}`;
+  }
+  return isCall(t) ? `the result of ${short(t)}` : short(t);
+}
+
+// What one plain statement does (its text, comments taken out).
+function plainComment(text, env) {
+  const t = text.replace(/\s+/g, ' ').trim();
+  let m;
+  if ((m = /^return\b\s*([\s\S]*)$/.exec(t))) return m[1] ? `Returns ${valueText(m[1], env)}` : 'Ends the method here';
+  if ((m = /^throw\s+new\s+([\w.$]+)\s*\(([\s\S]*)\)$/.exec(t))) return `Stops here: ${thrown(m[1], m[2], env)}`;
+  if ((m = /^throw\s+([\s\S]+)$/.exec(t))) return `Stops here: throws ${simplify(m[1], env)} again`;
+  if (t === 'break') return 'Leaves the loop (or the switch) here';
+  if (t === 'continue') return 'Skips to the next round of the loop';
+  // Logging: the level and the fixed part of the message.
+  if ((m = /^([\w$]+)\s*\.\s*(trace|debug|info|warn|error|fatal)\s*\(([\s\S]*)\)$/.exec(t)) && isLogger(m[1])) {
+    const msg = messageOf(splitOn(m[3], ',')[0] || '', env).replace(/\{\}/g, '…');
+    return `Logs (${m[2]})${msg ? `: "${short(msg, 70)}"` : ''}`;
+  }
+  // A new variable: Type name = value; or Type name;
+  if ((m = /^(?:final\s+)?([\w.$]+\s*(?:<.*>)?(?:\[\])*)\s+([\w$]+)\s*(?:=(?!=)\s*([\s\S]+))?$/.exec(t)) && !KEYWORDS.test(m[1].trim())) {
+    const [, type, name, value] = m;
+    if (!value) return `Declares ${name} (${type.replace(/\s+/g, '')}), no value yet`;
+    const v = valueText(value, env);
+    return /^the result of /.test(v) ? `Calls ${v.slice(14)}; keeps the result as ${name}` : /^a new /.test(v) ? `Creates ${name}: ${v}` : literal(v) ? `${name} starts at ${v}` : `${name} = ${v}`;
+  }
+  // x++, --x, x += y, x = y
+  if ((m = /^(?:(\+\+|--)\s*([\w$.[\]]+)|([\w$.[\]]+)\s*(\+\+|--))$/.exec(t))) return `${(m[1] || m[4]) === '++' ? 'Adds 1 to' : 'Takes 1 from'} ${simplify(m[2] || m[3], env)}`;
+  if ((m = /^([\w$.[\]]+)\s*([-+*/])=\s*([\s\S]+)$/.exec(t))) return `${{ '+': 'Adds', '-': 'Takes', '*': 'Multiplies', '/': 'Divides' }[m[2]]} ${m[2] === '+' || m[2] === '-' ? `${short(simplify(m[3], env), 40)} ${m[2] === '+' ? 'to' : 'from'} ${simplify(m[1], env)}` : `${simplify(m[1], env)} by ${short(simplify(m[3], env), 40)}`}`;
+  if ((m = /^([\w$.[\]]+)\s*=(?!=)\s*([\s\S]+)$/.exec(t))) {
+    const v = valueText(m[2], env);
+    const target = simplify(m[1].replace(/^this\./, ''), env);
+    return /^the result of /.test(v) ? `Calls ${v.slice(14)}; puts the result in ${target}` : `Sets ${target} to ${v}`;
+  }
+  // receiver.method(args): setters, collections, headers, else a call.
+  if ((m = /^([\s\S]+?)\s*\.\s*([\w$]+)\s*\(([\s\S]*)\)$/.exec(t))) {
+    const open = (() => { for (let i = t.length - 1, depth = 0; i >= 0; i--) { if (t[i] === ')') depth++; else if (t[i] === '(' && --depth === 0) return i; } return -1; })();
+    const head = t.slice(0, open), args = splitOn(t.slice(open + 1, -1), ',').filter(Boolean);
+    const dot = head.lastIndexOf('.');
+    const on = dot > 0 ? simplify(head.slice(0, dot), env) : '', name = head.slice(dot + 1).trim();
+    const what = (/^(?:set|remove)(Header|Property|ExchangeProperty|Variable)$/.exec(name) || [])[1];
+    if (what && args.length >= 1) return name.startsWith('set') && args[1] ? `Sets ${what === 'Header' ? 'header' : what === 'Variable' ? 'variable' : 'property'} ${keyText(args[0], env)} to ${short(simplify(args[1], env), 40)}` : `Removes ${what.toLowerCase()} ${keyText(args[0], env)}`;
+    if ((m = /^set([A-Z][\w$]*)$/.exec(name)) && args.length === 1 && on) return `Sets ${lowerFirst(m[1])} of ${on} to ${short(simplify(args[0], env), 40)}`;
+    if (/^(?:add|offer|push)$/.test(name) && args.length === 1 && on) return `Adds ${short(simplify(args[0], env), 40)} to ${on}`;
+    if (/^(?:addAll)$/.test(name) && args.length === 1 && on) return `Adds all of ${short(simplify(args[0], env), 40)} to ${on}`;
+    if (name === 'put' && args.length === 2 && on) return `Puts ${short(simplify(args[1], env), 40)} under ${short(simplify(args[0], env), 30)} in ${on}`;
+    if (name === 'remove' && args.length === 1 && on) return `Removes ${short(simplify(args[0], env), 40)} from ${on}`;
+    return `Calls ${short(simplify(t, env), 90)}`;
+  }
+  if (isCall(t)) return `Calls ${short(simplify(t, env), 90)}`;
+  return short(simplify(t, env), 90);
+}
+
+// A comment for each statement of the methods of that name in a Java file, for the line it starts on:
+// { methods: [{ line, startLine, endLine, summary }], comments: Map line -> text } (1-based lines); null when the file has none.
+// Several statements on one line share it ("; "). It says what the code does, by fixed patterns, not why.
+function lineComments(src, name = 'execute') {
+  const text = String(src || '');
+  const cls = classOf(text);
+  const found = Java.findMethods(text).filter(m => m.name === name && cls.code[m.bodyStart] === '{');
+  if (!found.length) return null;
+  const lineAt = offset => cls.code.slice(0, offset).split('\n').length;
+  const comments = new Map();
+  const add = (offset, words) => {
+    const line = lineAt(offset);
+    const said = clip(words, MAX_COMMENT);
+    const before = comments.get(line);
+    comments.set(line, before ? `${before}${before.endsWith(':') ? ' ' : '; '}${said}` : said);
+  };
+  const walk = (list, env) => {
+    for (const st of list) {
+      if (st.kind === 'if') walkIf(st, env, 'If');
+      else if (st.kind === 'loop') {
+        let words;
+        const each = st.isFor && /^(?:final\s+)?[\w.$<>?,\s[\]]+?\s+([\w$]+)\s*:\s*([\s\S]+)$/.exec(st.head);
+        if (each) words = `For each ${each[1]} in ${short(simplify(each[2], env), 50)}:`;
+        else if (st.isFor) { const parts = splitOn(st.head, ';'); words = parts[1] ? `Repeats while ${condition(parts[1], env).yes}:` : 'Repeats:'; }
+        else words = st.head ? `While ${condition(st.head, env).yes}:` : 'Repeats (at least once):';
+        add(st.at, words);
+        walk(st.body, env);
+      } else if (st.kind === 'try') {
+        add(st.at, st.catches.length ? `Tries the following; if it fails, the catch below takes over:` : 'Runs the following, then always the finally part:');
+        walk(st.body, env);
+        for (const c of st.catches) { add(c.at, `If ${c.type} is thrown above:`); walk(c.body, env); }
+      } else if (st.kind === 'switch') {
+        add(st.at, `Depending on ${short(simplify(st.expr, env), 50)}:`);
+        for (const c of st.cases) {
+          add(c.at, c.labels[0] === null ? 'In any other case:' : `When it is ${c.labels.filter(x => x !== null).map(x => simplify(x, env)).join(' or ')}:`);
+          walk(c.body, env);
+        }
+      } else add(st.at, plainComment(st.text, env));
+    }
+  };
+  // if / else if / else: "Otherwise, if …" on the line of else if, "Otherwise:" on that of else.
+  const walkIf = (st, env, word) => {
+    add(st.at, `${word} ${condition(st.cond, env).yes}:`);
+    walk(st.then, env);
+    if (!st.else) return;
+    const chained = st.else.length === 1 && st.else[0].kind === 'if' && lineAt(st.else[0].at) === lineAt(st.elseAt);
+    if (chained) { walkIf(st.else[0], env, 'Otherwise, if'); return; }
+    if (st.elseAt >= 0) add(st.elseAt, 'Otherwise:');
+    walk(st.else, env);
+  };
+  const methods = found.map(m => {
+    const env = envOf(m, { cls }, null);
+    walk(statements(cls.code, m.bodyStart + 1, m.bodyEnd), env);
+    const logic = processorLogic(text, name);
+    return { line: m.declLine, startLine: m.startLine, endLine: m.endLine, summary: logic && !logic.missing ? logic.full : '', rules: logic && !logic.missing ? logic.rules : [] };
+  });
+  return { methods, comments };
+}
+
+const api = { processorLogic, lineComments, statements, MAX_SUMMARY, MAX_RULE, MAX_RULES, MAX_COMMENT };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else window.EnterpriseZLogic = api;
 })();

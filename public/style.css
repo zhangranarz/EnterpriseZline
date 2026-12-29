@@ -201,6 +201,18 @@ pre { margin: 0; overflow: auto; max-height: 75vh; background: var(--code-bg); f
 .pane-label { color: var(--muted); font-weight: 600; }
 .pane-msg { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--border); }
 .pane-msg.error { color: var(--err); }
+/* Processing: what execute() does (summary and rules), and a comment above each line */
+.pane-comments { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.pane-comments[hidden] { display: none; }
+.pane-comments input { width: auto; margin: 0; }
+.pane-logic { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.pane-logic[hidden] { display: none; }
+.pane-logic .logic-summary { margin: 0 0 4px; font-weight: 600; }
+.pane-logic ul { margin: 0; padding-left: 20px; }
+.pane-logic li { margin: 2px 0; }
+.pane-logic .logic-line { padding: 0; border: none; background: none; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.pane-logic .logic-note { margin: 4px 0 0; font-size: 12px; }
+.ln.ln-note { color: var(--ok); font-style: italic; }
 .pane-code:empty { display: none; }
 /* Route pane with several Route files: a tab per file, with the selected row's count. */
 .pane-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--border); background: var(--bg); }

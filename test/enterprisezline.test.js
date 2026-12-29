@@ -1146,7 +1146,38 @@ test('Route flow: values of a property from other files, when its own file has n
 
 // ---- Processor Logic (public/shared/logic.js) ----
 
-const { processorLogic, MAX_SUMMARY, MAX_RULE } = require('../public/shared/logic');
+const { processorLogic, lineComments, MAX_SUMMARY, MAX_RULE } = require('../public/shared/logic');
+
+test('Processing: a comment for each line of execute() (the demo OrderSubmitCommand)', () => {
+  const src = sample('enterprise-app/src/main/java/com/example/app/workflow/OrderSubmitCommand.java');
+  const lines = src.split(/\r?\n/);
+  const notes = lineComments(src, 'execute');
+  const at = text => lines.findIndex(l => l.includes(text)) + 1;
+  const of = text => notes.comments.get(at(text));
+  assert.strictEqual(notes.methods.length, 1);
+  assert.match(notes.methods[0].summary, /^Order submit command: can stop with IllegalArgumentException/);
+  assert.deepStrictEqual([
+    of('if (orderId == null'), of('throw new IllegalArgumentException'), of('= orderDao.findById'), of('compareTo(MAX_AMOUNT)'), of('log.warn'),
+    of('setStatus(OrderStatus.CANCELLED)'), of('} else if'), of('} else {'), of('new ArrayList'), of('int count = 0'), of('for (String item'),
+    of('skus.add'), of('count++'), of('try {'), of('} catch'), of('throw e;'),
+  ], [
+    'If orderId is missing or empty:', 'Stops here: throws IllegalArgumentException: "Order id is missing"', 'Calls orderDao.findById(orderId); keeps the result as order',
+    'If order.amount > MAX_AMOUNT (50000):', 'Logs (warn): "Order … is above the limit"', 'Sets status of order to CANCELLED', 'Otherwise, if order.items is empty:', 'Otherwise:',
+    'Creates skus: a new ArrayList', 'count starts at 0', 'For each item in order.items:', 'Adds item to skus', 'Adds 1 to count',
+    'Tries the following; if it fails, the catch below takes over:', 'If RuntimeException is thrown above:', 'Stops here: throws e again',
+  ]);
+  // Only the lines of execute(): not the constructor.
+  assert.strictEqual(of('this.orderDao = orderDao'), undefined);
+  // Other kinds: return, switch, while, headers, put, x += y, a ternary; two statements on a line share it.
+  const more = lineComments('class A { int execute(Exchange ex, Map<String, Integer> m) {\n' +
+    'switch (ex.getIn().getHeader("type", String.class)) {\n case "A": m.put("a", 1); break;\n default: return 0;\n}\n' +
+    'while (m.size() < 3) { m.remove("a"); }\nex.setProperty("done", true); int t = 0; t += 2;\nString s = t > 1 ? "big" : "small";\nreturn t;\n} }', 'execute');
+  assert.deepStrictEqual([...more.comments.values()], [
+    'Depending on header type:', 'When it is "A": Puts 1 under "a" in m; Leaves the loop (or the switch) here', 'In any other case: Returns 0',
+    'While m.size() < 3: Removes "a" from m', 'Sets property done to true; t starts at 0; Adds 2 to t', 's = "big" if t > 1, else "small"', 'Returns t',
+  ]);
+  assert.strictEqual(lineComments('class A { void run() {} }', 'execute'), null);
+});
 const JAVA_DIR = 'banking-api/src/main/java/com/base/';
 const rulesOf = (body, rest = '') => processorLogic(`public class XProcessor implements Processor {\n${rest}\npublic void process(Exchange exchange) {\n${body}\n}\n}`).rules.map(r => r.full);
 

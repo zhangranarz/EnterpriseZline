@@ -70,7 +70,7 @@ Pull `enterprise-app` in **Repository**. In the Enterprise tab, pick Repository 
 | `https://gw.example.com/spl/orders/check?x=1` | `check()`: `POST /orders/check · matches the end`; Command `OrderCheckProcessor`, Validator `OrderCheckValidator` (its `@Component(OrderCheckValidator.BEAN_ID)` is `orders.check.validator`) |
 | `/orders/cancel` | `cancel()`: its `@CommandHandler(command = "CancelOrderCommand")` names no class, so the Command is `OrderCancelCommand`, *by API path* (`@Component("orders.cancel")`) |
 | `/orders/refund` or `refund` | `refund()` has no handler: Command `OrderRefundCommand`, *by API path* (`@Component("orders.refund")`) |
-| `/orders/submit` (Processing) | three tabs: `orders.submit` (`OrderSubmitCommand`), then its variants `orders.submit.SGV1` and `orders.submit.SGV1.2` (both **SG**), each with its own `execute()` marked |
+| `/orders/submit` (Processing) | three tabs: `orders.submit` (`OrderSubmitCommand`), then its variants `orders.submit.SGV1` and `orders.submit.SGV1.2` (both **SG**), each with its own `execute()` marked. The first has a summary, its rules and a comment above each line of `execute()` (**Comments**): *If orderId is missing or empty:*, *Calls orderDao.findById(orderId); keeps the result as order*, *For each item in order.items:*, … |
 | `/orders/archive` | no Controller method is mapped to it, but **Processing** (opened by itself) has `OrderArchiveCommand`, `@Component("orders.archive")`, its `execute()` marked |
 | `/orders/nothing` | *No method found for this API path*; the message names the path |
 

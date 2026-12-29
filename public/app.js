@@ -10,6 +10,7 @@ const Family = window.EnterpriseZFamily;
 const Country = window.EnterpriseZCountry;
 const Natures = window.EnterpriseZNatures;
 const Off = window.EnterpriseZOffline;
+const Logic = window.EnterpriseZLogic;
 // The offline copy loaded in Settings (see shared/offline.js): "project/repo" in lower case -> its repository.
 const offline = { repos: new Map(), bitbucket: '', exported: '', name: '', keys: [] };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3508,6 +3509,8 @@ function drawPane(key) {
     q('pane-code').innerHTML = '';
     q('pane-toggle').hidden = true;
     q('pane-copy').hidden = true;
+    q('pane-comments').hidden = true;
+    drawLogic(pane, null);
     return;
   }
   q('pane-label').textContent = f.label;
@@ -3524,6 +3527,8 @@ function drawPane(key) {
     q('pane-code').innerHTML = '';
     q('pane-toggle').hidden = true;
     q('pane-copy').hidden = true;
+    q('pane-comments').hidden = true;
+    drawLogic(pane, null);
     return;
   }
 
@@ -3544,7 +3549,14 @@ function drawPane(key) {
   msg.hidden = !msg.textContent;
   const lines = f.content.split(/\r?\n/);
   const markSet = new Set(marks);
-  const line = n => `<span class="ln${markSet.has(n) ? ' match' : ''}" data-n="${n}">${esc(lines[n - 1]) || ' '}</span>`;
+  // Processing: what execute() does, and (Comments ticked) a comment above each of its lines.
+  const notes = it ? processingNotes(it, f) : null;
+  drawLogic(pane, notes);
+  const commented = !!notes && commentsOn();
+  q('pane-comments').hidden = !notes;
+  q('pane-comments').querySelector('input').checked = commentsOn();
+  const note = n => (commented && notes.comments.has(n) ? `<span class="ln ln-note" data-n="">${esc((lines[n - 1].match(/^\s*/) || [''])[0])}// ${esc(notes.comments.get(n))}</span>` : '');
+  const line = n => `${note(n)}<span class="ln${markSet.has(n) ? ' match' : ''}" data-n="${n}">${esc(lines[n - 1]) || ' '}</span>`;
   const range = (s, e) => Array.from({ length: e - s + 1 }, (_, i) => line(s + i)).join('');
   q('pane-code').innerHTML = whole ? range(1, lines.length) : ranges.map(([s, e]) => range(s, e)).join('<span class="gap">⋯</span>');
   q('pane-code').scrollTop = 0;
@@ -3558,14 +3570,60 @@ function drawPane(key) {
   }
 }
 
-// The text a pane shows: its found sections, or the whole file.
+// The text a pane shows: its found sections, or the whole file; with the comments when they are shown.
 function shownText(key) {
   const f = paneFile(key);
   const { ranges } = rowParts(key, view.flows.rows[view.selected]);
-  if (view.whole[key] || !ranges.length) return f.content;
   const lines = f.content.split(/\r?\n/);
-  return ranges.map(([s, e]) => lines.slice(s - 1, e).join('\n')).join('\n\n');
+  const it = key.startsWith('processing:') ? processingItem(key) : null;
+  const notes = it && commentsOn() ? processingNotes(it, f) : null;
+  const withNote = (l, i) => (notes && notes.comments.has(i + 1) ? `${(l.match(/^\s*/) || [''])[0]}// ${notes.comments.get(i + 1)}\n${l}` : l);
+  const shown = lines.map(withNote);
+  if (view.whole[key] || !ranges.length) return shown.join('\n');
+  return ranges.map(([s, e]) => shown.slice(s - 1, e).join('\n')).join('\n\n');
 }
+
+// ---- Processing: what its execute() does (Logic.lineComments: a summary, the rules, a comment for each line) ----
+const commentsOn = () => store.get('paneComments') !== 'no';
+function processingNotes(it, f) {
+  if (!f || f.content == null) return null;
+  if (it.notes === undefined) it.notes = Logic.lineComments(f.content, PROCESSING_METHOD);
+  return it.notes;
+}
+function drawLogic(pane, notes) {
+  let box = pane.querySelector('.pane-logic');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'pane-logic';
+    pane.querySelector('.pane-code').before(box);
+  }
+  const m = notes && notes.methods[0];
+  box.hidden = !m;
+  if (!m) { box.innerHTML = ''; return; }
+  const ruleHtml = r => `<li>${esc(r.full)} <button type="button" class="logic-line" data-line="${r.line}" title="Go to that line">line ${r.line}</button></li>`;
+  const first = m.rules.slice(0, Logic.MAX_RULES), more = m.rules.slice(Logic.MAX_RULES);
+  box.innerHTML = `<p class="logic-summary">${esc(m.summary)}</p>` +
+    (m.rules.length ? `<ul>${first.map(ruleHtml).join('')}</ul>` : '') +
+    (more.length ? `<details><summary>${more.length} more</summary><ul>${more.map(ruleHtml).join('')}</ul></details>` : '') +
+    `<p class="logic-note muted">Worked out from the code by fixed patterns: what it does, not why. Calls to other classes are named, not followed.${notes.methods.length > 1 ? ` ${notes.methods.length} ${PROCESSING_METHOD}() methods: this is the first.` : ''}</p>`;
+}
+$('result').addEventListener('change', e => {
+  const box = e.target.closest('.pane-comments input');
+  if (!box || !view) return;
+  store.set('paneComments', box.checked ? 'yes' : 'no');
+  for (const k of Object.keys(view.panes)) if (k.startsWith('processing:')) drawPane(k);
+});
+// A rule's line: the code there, flashed.
+$('result').addEventListener('click', e => {
+  const b = e.target.closest('.logic-line');
+  if (!b) return;
+  const code = b.closest('.pane').querySelector('.pane-code');
+  const el = code.querySelector(`.ln[data-n="${b.dataset.line}"]`);
+  if (!el) return;
+  code.scrollTop = el.offsetTop - code.offsetTop - 40;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1200);
+});
 
 $('flow').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-row]');
