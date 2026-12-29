@@ -12,6 +12,8 @@ Try EnterpriseZline without a real Bitbucket: a pretend Bitbucket serves the sam
 
 In **Repository**, pick `spl-payments`, type `spl-core` in **Base repository** and click **Pull from Bitbucket**. In **Enterprise**, type the API method `submitPayment`, leave the files empty (Repository `spl-payments` in the APIController box) and click **Pull from Bitbucket**: `SubmitController` is found in `spl-payments`, and `SubmitApi` and `SubmitPaymentCommand` in `spl-core`.
 
+To try several bases: click **+ Add base** under `spl-core` and pick `enterprise-services`. The note says *Looked up in this order: spl-payments → spl-core → enterprise-services*; **↑** on the second row puts `enterprise-services` first. **Pull from Bitbucket** scans both bases before `spl-payments`.
+
 ## Try the Repository tab
 
 In **Repository**, pick Repository `banking-api` and click **Pull from Bitbucket**: its 51 files are shown as a folder tree (`src/main/java/com/...` and `src/main/resources/routes/...`). **Components › Util** lists the three classes under `util/`: `maskAccount` is a component, `v2/RoundAmountProcessor` a Processor without a name (**N/A**), `MoneyUtils` neither. Above it, **+ remittance (3)** offers the folder `com/base/remittance`, which the list does not cover: click it and its two processors and `RemittanceDateUtil` are added; **+ common (1)** is there for `com/common/AmountUtil`. In the Enterprise tab, type the API method `processSubmitApi` (Repository `banking-api` in the APIController box, files empty) and click **Pull from Bitbucket**: the API File, Controller File and Command are filled in by themselves. Type `processor` in the filter to see only the two Processor classes; put `src/main/resources` in Path to scan just that folder.
